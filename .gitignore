@@ -1,0 +1,15 @@
+# emu8086 build & temporary artifacts
+*.exe
+*.com
+*.bin
+*.lst
+*.symbol
+*.debug
+*.bak
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
