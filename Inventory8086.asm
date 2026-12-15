@@ -466,25 +466,35 @@ SALE_ASK_CODE:
     LEA DX, PROMPT_CODE
     CALL PRINT_STR
     CALL READ_NUM                   ; Returns the code in AX; carry flag means invalid input
-    JC  SALE_BAD_NUM
+    JNC SALE_CODE_READ_OK           ; Short jump over near JMP (8086 cond. jump limit +/-127B)
+    JMP SALE_BAD_NUM
+SALE_CODE_READ_OK:
     CALL FIND_ITEM                  ; Returns the product index in SI; carry flag means not found
-    JC  SALE_NOT_FOUND
+    JNC SALE_ITEM_FOUND
+    JMP SALE_NOT_FOUND
+SALE_ITEM_FOUND:
     MOV SALE_INDEX, SI
 
     ; ---- 3.1: Check that quantity is positive and within available stock --
     LEA DX, PROMPT_SALE_QTY
     CALL PRINT_STR
     CALL READ_NUM
-    JC  SALE_BAD_NUM
+    JNC SALE_QTY_READ_OK
+    JMP SALE_BAD_NUM
+SALE_QTY_READ_OK:
     CMP AX, 0
-    JE  SALE_QTY_ZERO               ; Quantity must be greater than zero
+    JNE SALE_QTY_NONZERO            ; Quantity must be greater than zero
+    JMP SALE_QTY_ZERO
+SALE_QTY_NONZERO:
     MOV SALE_QTY, AX
 
     MOV SI, SALE_INDEX
     XOR BX, BX
     MOV BL, ITEM_STOCK[SI]          ; Current stock count, zero-extended to 16 bits
     CMP AX, BX
-    JA  SALE_NO_STOCK               ; Reject when (requested quantity > available stock)
+    JBE SALE_STOCK_OK               ; Reject when (requested quantity > available stock)
+    JMP SALE_NO_STOCK
+SALE_STOCK_OK:
 
     ; ---- 3.2: Calculate subtotal and check for arithmetic overflow --------
     MOV BX, SI
@@ -493,7 +503,9 @@ SALE_ASK_CODE:
     MOV CX, SALE_QTY
     MUL CX                          ; Subtotal (unit price * quantity); 32-bit result in DX:AX
     CMP DX, 0                       ; DX != 0 means (subtotal > 65,535)
-    JNE SALE_OVERFLOW
+    JE  SALE_SUBTOTAL_OK
+    JMP SALE_OVERFLOW
+SALE_SUBTOTAL_OK:
     MOV SALE_SUBTOTAL, AX
 
     ; ---- 3.2: Apply flat discount when subtotal reaches the threshold ----
@@ -508,12 +520,16 @@ SALE_SET_FINAL:
     ; ---- Check revenue and units-sold totals before changing inventory ----
     MOV DX, TOTAL_REVENUE
     ADD DX, AX                      ; New revenue (current revenue + amount due)
-    JC  SALE_OVERFLOW
+    JNC SALE_REV_OK
+    JMP SALE_OVERFLOW
+SALE_REV_OK:
     MOV BX, SALE_INDEX
     SHL BX, 1
     MOV DX, ITEM_SOLD[BX]
     ADD DX, SALE_QTY                ; New sold count (current sold count + quantity)
-    JC  SALE_OVERFLOW
+    JNC SALE_SOLD_OK
+    JMP SALE_OVERFLOW
+SALE_SOLD_OK:
 
     ; ---- Print the subtotal, discount, and amount due ---------------------
     CALL PRINT_CRLF
@@ -543,10 +559,14 @@ SALE_PRINT_FINAL:
     LEA DX, SALE_PROMPT_CASH
     CALL PRINT_STR
     CALL READ_NUM
-    JC  SALE_BAD_NUM
+    JNC SALE_CASH_READ_OK
+    JMP SALE_BAD_NUM
+SALE_CASH_READ_OK:
     MOV SALE_CASH, AX
     CMP AX, SALE_FINAL_TOTAL        ; Cash received must be >= amount due (cash >= final total)
-    JB  SALE_CASH_SHORT
+    JAE SALE_CASH_OK
+    JMP SALE_CASH_SHORT
+SALE_CASH_OK:
 
     ; ---- Update inventory after every check has passed --------------------
     MOV SI, SALE_INDEX
