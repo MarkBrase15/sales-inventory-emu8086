@@ -57,18 +57,19 @@ END MAIN
 All shared utilities follow **callee-saves** for every register **not** listed as an output.
 
 ### `READ_NUM`
-Reads a decimal unsigned integer (`0–65535`) from the keyboard into `AX`.
-- **Inputs:** None (uses `INPUT_NUM_BUF`).
+Reads a decimal unsigned integer (`0–65535`) from the keyboard into `AX`, one character at a time via `INT 21h / AH=01h` until Enter (`ASCII_CR = 0Dh`).
+- **Inputs:** None (accepts digits `'0'..'9'` only; leading zeros allowed, e.g., `00042` -> `42`).
 - **Outputs:**
-  - `AX` = parsed 16-bit unsigned integer (`0..65535`) when valid.
-  - `CF = 0` (`CLC`) on success.
-  - `CF = 1` (`STC`) if empty, contains non-digits, or overflows `65535`.
-- **Preserved:** `BX, CX, DX, SI, DI` (caller checks `JC` immediately after `CALL READ_NUM`).
+  - **Success:** `AX` = parsed 16-bit unsigned integer (`0..65535`), `CF = 0` (`CLC`).
+  - **Failure:** `AX = 0`, `CF = 1` (`STC`) on empty input (Enter only), any non-digit character, or 16-bit overflow (`> 65535`). On error, remaining characters are drained until `0Dh` so nothing leaks into the next prompt.
+- **Modified:** `AX`, `FLAGS`.
+- **Preserved:** `BX, CX, DX, SI, DI` (caller checks `JC` immediately after `CALL READ_NUM` and emits `CRLF` or a `CRLF`-prefixed message).
 
 ### `PRINT_NUM`
-Prints a 16-bit unsigned integer (`0–65535`) in decimal to the console.
+Prints a 16-bit unsigned integer (`0–65535`) in decimal to the console without leading zeros.
 - **Inputs:** `AX` = unsigned 16-bit integer to print.
-- **Outputs:** Characters written to console via `INT 21h / AH=02h` (no leading zeros; prints `'0'` if `AX = 0`).
+- **Outputs:** Decimal ASCII digits written via `INT 21h / AH=02h` (`AX = 0` prints `'0'`; `XOR DX, DX` executes before every 16-bit `DIV`).
+- **Modified:** `FLAGS` only.
 - **Preserved:** `AX, BX, CX, DX, SI, DI`.
 
 ### `READ_STR`

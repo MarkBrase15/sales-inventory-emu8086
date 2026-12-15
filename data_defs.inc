@@ -55,6 +55,14 @@ MAX_STOCK_CAP       EQU 255     ; Hard 8-bit unsigned ceiling on restock
 DISCOUNT_THRESHOLD  EQU 1000    ; Subtotal >= 1000 qualifies for flat discount
 FLAT_DISCOUNT       EQU 100     ; Flat discount subtracted from qualifying sale
 
+; Numeric I/O constants (Task 1.3: READ_NUM / PRINT_NUM)
+DEC_BASE            EQU 10      ; Base-10 radix for decimal MUL / DIV
+ASCII_ZERO          EQU 30h     ; ASCII '0' (lower bound for decimal digits)
+ASCII_NINE          EQU 39h     ; ASCII '9' (upper bound for decimal digits)
+ASCII_CR            EQU 0Dh     ; Carriage Return (Enter key terminates input)
+DOS_READ_CHAR_ECHO  EQU 01h     ; INT 21h service: read char with echo into AL
+DOS_WRITE_CHAR      EQU 02h     ; INT 21h service: write char in DL to console
+
 
 ; ----------------------------------------------------------------------------
 ; 2. CORE PARALLEL INVENTORY ARRAYS & SYSTEM STATE

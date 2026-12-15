@@ -25,6 +25,15 @@
     ; Temporary notice used only while feature modules are still stubs
 MSG_STUB_NOTICE     DB 0Dh, 0Ah, '[TODO] This module is not implemented yet.', 0Dh, 0Ah, '$'
 
+    ; === BEGIN REMOVABLE TEST DATA (Task 1.3) ===
+TEST_HDR            DB 0Dh, 0Ah, '--- TASK 1.3 TEST DRIVER (READ_NUM / PRINT_NUM) ---', 0Dh, 0Ah, '$'
+TEST_DIRECT_LBL     DB 'Direct PRINT_NUM (0 9 10 100 12345 65535): $'
+TEST_PROMPT_NUM     DB 0Dh, 0Ah, 'Enter unsigned integer (0-65535): $'
+TEST_OK_LBL         DB 0Dh, 0Ah, 'Parsed value (CF=0): $'
+TEST_AGAIN_PROMPT   DB 0Dh, 0Ah, 'Test another input? (y/n): $'
+TEST_SPACE          DB ' $'
+    ; === END REMOVABLE TEST DATA (Task 1.3) ===
+
 
 ; ============================================================================
 ; CODE SEGMENT
@@ -75,6 +84,13 @@ MAIN_LOOP:
     CMP AL, '0'
     JE  OPT_EXIT
 
+    ; === BEGIN REMOVABLE TEST HOOK (Task 1.3) ===
+    CMP AL, 'T'
+    JE  OPT_TEST_IO
+    CMP AL, 't'
+    JE  OPT_TEST_IO
+    ; === END REMOVABLE TEST HOOK (Task 1.3) ===
+
     ; Invalid key pressed
     LEA DX, ERR_INVALID_CHOICE
     CALL PRINT_STR
@@ -110,6 +126,13 @@ OPT_REPORT:
     CALL MOD_DAILY_REPORT
     CALL WAIT_KEY
     JMP MAIN_LOOP
+
+; === BEGIN REMOVABLE TEST DISPATCH (Task 1.3) ===
+OPT_TEST_IO:
+    CALL TEST_IO_1_3
+    CALL WAIT_KEY
+    JMP MAIN_LOOP
+; === END REMOVABLE TEST DISPATCH (Task 1.3) ===
 
 OPT_EXIT:
     LEA DX, MSG_EXIT_BYE
@@ -181,18 +204,93 @@ WAIT_KEY ENDP
 ; ============================================================================
 
 ; ----------------------------------------------------------------------------
-; READ_NUM (TODO: Task 1.2)
-; Output:    AX = parsed unsigned 16-bit integer (0..65535)
-;            CF = 0 if valid, CF = 1 if invalid or overflow
-; Preserves: BX, CX, DX, SI, DI
+; READ_NUM (Task 1.3: Multi-Digit Unsigned Input)
+; Purpose:   Reads an unsigned decimal integer (0..65535) from the console
+;            one character at a time via DOS INT 21h / AH=01h, terminating
+;            on Enter (ASCII_CR = 0Dh).
+; Inputs:    None (reads echoed characters directly from keyboard).
+; Outputs:   Success -> AX = parsed unsigned 16-bit integer, CF = 0.
+;            Failure -> AX = 0, CF = 1 (empty input, non-digit char, or >65535).
+; Modified:  AX, FLAGS (CF signals error/success).
+; Preserved: BX, CX, DX, SI, DI.
+; Error Behavior:
+;            - Accepts ONLY '0'..'9' (ASCII_ZERO..ASCII_NINE).
+;            - On invalid char or 16-bit overflow, sets error flag (CH=1) and
+;              drains remaining keystrokes until ASCII_CR so no leftover chars
+;              corrupt the next prompt, then returns AX = 0 with CF = 1.
+;            - Does not emit a trailing LF; caller prints CRLF or a
+;              CRLF-prefixed message (such as ERR_INVALID_NUM).
 ; ----------------------------------------------------------------------------
 READ_NUM PROC
     PUSH BX
     PUSH CX
     PUSH DX
-    ; TODO: Read via INPUT_NUM_BUF (INT 21h / AH=0Ah) and convert ASCII -> AX
-    XOR AX, AX
-    STC                         ; Mark invalid until implemented
+    PUSH SI
+    PUSH DI
+
+    XOR BX, BX                  ; BX = running 16-bit accumulator (safe from MUL)
+    XOR CX, CX                  ; CL = has_digit flag (0/1), CH = error flag (0/1)
+    MOV SI, DEC_BASE            ; SI = 10 (base-10 radix multiplier)
+
+RN_READ_LOOP:
+    MOV AH, DOS_READ_CHAR_ECHO  ; Read one echoed char into AL (INT 21h / AH=01h)
+    INT 21h
+
+    CMP AL, ASCII_CR            ; Enter pressed (0Dh)?
+    JE  RN_END_INPUT            ; Yes -> finalize result
+
+    CMP CH, 0                   ; Already failed on an earlier char?
+    JNE RN_READ_LOOP            ; Yes -> keep draining input until Enter
+
+    ; Reject any character outside '0'..'9' using unsigned comparisons
+    CMP AL, ASCII_ZERO
+    JB  RN_MARK_ERR             ; AL < '0' (30h) -> invalid character
+    CMP AL, ASCII_NINE
+    JA  RN_MARK_ERR             ; AL > '9' (39h) -> invalid character
+
+    ; Convert ASCII digit ('0'..'9') to numeric value (0..9) in DI
+    ; DI is untouched by MUL SI (which clobbers AX and DX)
+    SUB AL, ASCII_ZERO
+    XOR AH, AH
+    MOV DI, AX                  ; DI = digit (0..9)
+    MOV CL, 1                   ; Record that at least one digit was typed
+
+    ; Step 1: AX = accumulator * 10 (16-bit unsigned MUL clobbers AX and DX)
+    MOV AX, BX                  ; Load running total from safe register BX
+    MUL SI                      ; DX:AX = AX * 10; sets CF=1 if DX != 0
+    JC  RN_MARK_ERR             ; Overflow check #1: product > 65535 (CF=1)
+    CMP DX, 0                   ; Overflow check #2: explicit high-word check
+    JNE RN_MARK_ERR             ; Product spilled into DX (> 65535)
+
+    ; Step 2: AX = (accumulator * 10) + digit
+    ADD AX, DI                  ; Add current digit (0..9)
+    JC  RN_MARK_ERR             ; Overflow check #3: sum > 65535 (e.g., 65530+6)
+
+    MOV BX, AX                  ; Store safe updated total back in BX
+    JMP RN_READ_LOOP
+
+RN_MARK_ERR:
+    MOV CH, 1                   ; Latch error; continue reading until ASCII_CR
+    JMP RN_READ_LOOP
+
+RN_END_INPUT:
+    CMP CH, 0                   ; Any invalid character or overflow detected?
+    JNE RN_FAIL
+    CMP CL, 0                   ; Empty input (Enter pressed with zero digits)?
+    JE  RN_FAIL
+
+    ; Valid number: return BX in AX with CF = 0
+    MOV AX, BX
+    CLC                         ; CF = 0 (success); POP/RET preserve CF
+    JMP RN_DONE
+
+RN_FAIL:
+    XOR AX, AX                  ; AX = 0 on failure
+    STC                         ; CF = 1 (error); POP/RET preserve CF
+
+RN_DONE:
+    POP DI
+    POP SI
     POP DX
     POP CX
     POP BX
@@ -200,17 +298,54 @@ READ_NUM PROC
 READ_NUM ENDP
 
 ; ----------------------------------------------------------------------------
-; PRINT_NUM (TODO: Task 1.2)
-; Input:     AX = unsigned 16-bit integer (0..65535)
-; Output:    Prints decimal digits to console
-; Preserves: AX, BX, CX, DX, SI, DI
+; PRINT_NUM (Task 1.3: Multi-Digit Unsigned Output)
+; Purpose:   Prints a 16-bit unsigned integer (0..65535) in decimal without
+;            leading zeros using DOS INT 21h / AH=02h.
+; Inputs:    AX = unsigned 16-bit integer to print (0..65535).
+; Outputs:   Decimal ASCII characters written to console (AX=0 prints '0').
+; Modified:  FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
+; Notes:     Uses repeated DIV by DEC_BASE (10), pushing remainders onto the
+;            stack and popping CX digits in reverse order. Stack is strictly
+;            balanced on all exit paths.
 ; ----------------------------------------------------------------------------
 PRINT_NUM PROC
     PUSH AX
     PUSH BX
     PUSH CX
     PUSH DX
-    ; TODO: Repeatedly DIV by 10 (with XOR DX, DX), push remainders, print
+
+    MOV BX, DEC_BASE            ; BX = 10 (divisor)
+    XOR CX, CX                  ; CX = pushed digit counter (0)
+
+    ; Special case: AX == 0 must explicitly print '0'
+    CMP AX, 0
+    JNE PN_DIV_LOOP
+    MOV DL, ASCII_ZERO          ; DL = '0' (30h)
+    MOV AH, DOS_WRITE_CHAR      ; INT 21h / AH=02h prints DL
+    INT 21h
+    JMP PN_DONE
+
+PN_DIV_LOOP:
+    ; CRITICAL: Clear DX before EVERY 16-bit DIV instruction!
+    ; 8086 16-bit DIV divides the 32-bit dividend DX:AX by BX.
+    ; A stale non-zero DX from the previous remainder inflates DX:AX and
+    ; triggers INT 00h (Divide Overflow) when quotient exceeds 65535.
+    XOR DX, DX
+    DIV BX                      ; AX = quotient (DX:AX / 10), DX = remainder (0..9)
+    PUSH DX                     ; Push remainder (0..9) onto stack
+    INC CX                      ; Track exact count of pushed digits (1..5)
+    CMP AX, 0                   ; Any higher-order digits remaining?
+    JNE PN_DIV_LOOP
+
+PN_PRINT_LOOP:
+    POP DX                      ; Pop digits in MSB-first (reverse) order
+    ADD DL, ASCII_ZERO          ; Convert 0..9 -> ASCII '0'..'9' (30h..39h)
+    MOV AH, DOS_WRITE_CHAR      ; INT 21h / AH=02h prints DL
+    INT 21h
+    LOOP PN_PRINT_LOOP          ; Decrement CX; repeat until CX == 0
+
+PN_DONE:
     POP DX
     POP CX
     POP BX
@@ -330,5 +465,90 @@ MOD_DAILY_REPORT PROC
     POP AX
     RET
 MOD_DAILY_REPORT ENDP
+
+
+; ============================================================================
+; === BEGIN REMOVABLE TEST DRIVER (Task 1.3) ===
+; Invoke from Main Menu by pressing 'T' (or 't').
+; Runs direct PRINT_NUM cases (0, 9, 10, 100, 12345, 65535), then loops
+; interactively calling READ_NUM -> PRINT_NUM (or ERR_INVALID_NUM on CF=1).
+; Delete the 4 "REMOVABLE TEST" blocks in this file before final release.
+; ============================================================================
+TEST_IO_1_3 PROC
+    PUSH AX
+    PUSH DX
+
+    LEA DX, TEST_HDR
+    CALL PRINT_STR
+
+    ; --- Part A: Direct PRINT_NUM verification ---
+    LEA DX, TEST_DIRECT_LBL
+    CALL PRINT_STR
+
+    MOV AX, 0
+    CALL PRINT_NUM
+    LEA DX, TEST_SPACE
+    CALL PRINT_STR
+
+    MOV AX, 9
+    CALL PRINT_NUM
+    LEA DX, TEST_SPACE
+    CALL PRINT_STR
+
+    MOV AX, 10
+    CALL PRINT_NUM
+    LEA DX, TEST_SPACE
+    CALL PRINT_STR
+
+    MOV AX, 100
+    CALL PRINT_NUM
+    LEA DX, TEST_SPACE
+    CALL PRINT_STR
+
+    MOV AX, 12345
+    CALL PRINT_NUM
+    LEA DX, TEST_SPACE
+    CALL PRINT_STR
+
+    MOV AX, 65535
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+
+    ; --- Part B: Interactive READ_NUM -> PRINT_NUM loop ---
+TIO_LOOP:
+    LEA DX, TEST_PROMPT_NUM
+    CALL PRINT_STR
+
+    CALL READ_NUM               ; AX = parsed value, CF = 0 (ok) / 1 (error)
+    JC  TIO_BAD_INPUT
+
+    LEA DX, TEST_OK_LBL
+    CALL PRINT_STR
+    CALL PRINT_NUM              ; Print AX returned by READ_NUM
+    CALL PRINT_CRLF
+    JMP TIO_ASK_AGAIN
+
+TIO_BAD_INPUT:
+    LEA DX, ERR_INVALID_NUM     ; Shared error string from data_defs.inc
+    CALL PRINT_STR
+
+TIO_ASK_AGAIN:
+    LEA DX, TEST_AGAIN_PROMPT
+    CALL PRINT_STR
+
+    MOV AH, DOS_READ_CHAR_ECHO
+    INT 21h
+    CALL PRINT_CRLF
+
+    CMP AL, 'y'
+    JE  TIO_LOOP
+    CMP AL, 'Y'
+    JE  TIO_LOOP
+
+    POP DX
+    POP AX
+    RET
+TEST_IO_1_3 ENDP
+; === END REMOVABLE TEST DRIVER (Task 1.3) ===
 
 END MAIN

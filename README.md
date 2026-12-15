@@ -41,6 +41,19 @@ A 16-bit console-based **Sales & Inventory Management System** written in **Inte
 
 ---
 
+## Task 1.3: Multi-Digit Unsigned I/O Routines
+
+Implemented in [`Inventory8086.asm`](./Inventory8086.asm) using DOS `INT 21h` only (no `emu8086.inc`) and symbolic `EQU` constants in [`data_defs.inc`](./data_defs.inc):
+
+- **`READ_NUM`** — Reads echoed characters via `INT 21h / AH=01h` until Enter (`0Dh`), accepting only `'0'..'9'` and accumulating `result = result * 10 + digit`.
+  - **Calling convention:** Inputs: none · Outputs: `AX` = value (`0..65535`), `CF = 0` on success · Modified: `AX`, `FLAGS` · Preserved: `BX, CX, DX, SI, DI`.
+  - **Error behavior:** On empty input, any non-digit character, or overflow (`> 65535` detected via `CF`/`DX` after `MUL` and `CF` after `ADD`), latches an error flag, drains remaining characters until Enter (`0Dh`) so the next prompt is never corrupted, and returns `AX = 0`, `CF = 1`.
+- **`PRINT_NUM`** — Converts unsigned 16-bit `AX` (`0..65535`) to decimal via repeated `DIV` by `10` (`XOR DX, DX` before every `DIV`), pushes remainders onto the stack, and prints them in reverse via `INT 21h / AH=02h`.
+  - **Calling convention:** Input: `AX` = unsigned 16-bit integer · Output: console decimal digits (`AX = 0` prints `0`, no leading zeros) · Modified: `FLAGS` only · Preserved: `AX, BX, CX, DX, SI, DI`.
+- **How to test in emu8086:** Open `Inventory8086.asm`, click **emulate → run**, and press **`T`** at the main menu to run the removable `TEST_IO_1_3` test driver (automatically prints direct `PRINT_NUM` cases `0, 9, 10, 100, 12345, 65535`, then loops interactively through `READ_NUM` → `PRINT_NUM` / `ERR_INVALID_NUM`). Remove the four `REMOVABLE TEST` blocks before final submission.
+
+---
+
 ## How to Run in emu8086
 
 1. Clone the repository:
