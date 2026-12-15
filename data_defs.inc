@@ -137,6 +137,14 @@ TMP_FINAL_TOTAL     DW 0        ; Final payable = subtotal - discount
 TMP_VAL             DW 0        ; General 16-bit scratch for numeric helpers
 TMP_FLAG            DB 0        ; General 8-bit boolean flag (0=false, 1=true)
 
+; State reserved for the sale procedure and kept across calls to other procedures.
+SALE_INDEX          DW 0        ; Product index returned by the product-search helper
+SALE_QTY            DW 0        ; Requested quantity
+SALE_SUBTOTAL       DW 0        ; Unit price multiplied by quantity
+SALE_DISCOUNT       DW 0        ; Applied discount (0 or FLAT_DISCOUNT)
+SALE_FINAL_TOTAL    DW 0        ; Amount due after discount
+SALE_CASH           DW 0        ; Cash tendered by the customer
+
 
 ; ----------------------------------------------------------------------------
 ; 5. FORMATTING & REUSABLE UI STRINGS (ALL '$'-TERMINATED FOR AH=09h)
@@ -228,3 +236,11 @@ ERR_NOT_FOUND       DB 0Dh, 0Ah, '[ERR] Product code not found.', 0Dh, 0Ah, '$'
 ERR_STOCK_CAP       DB 0Dh, 0Ah, '[ERR] Restock exceeds 255 cap. Stock capped/rejected.', 0Dh, 0Ah, '$'
 ERR_NO_STOCK        DB 0Dh, 0Ah, '[ERR] Insufficient stock for requested quantity.', 0Dh, 0Ah, '$'
 ERR_OVERFLOW        DB 0Dh, 0Ah, '[ERR] Arithmetic overflow (value exceeds 65535).', 0Dh, 0Ah, '$'
+
+; ----------------------------------------------------------------------------
+; 10. Point-of-Sale Checkout Strings
+; ----------------------------------------------------------------------------
+SALE_PROMPT_CASH    DB 0Dh, 0Ah, 'Enter Cash Tendered: $'
+SALE_LBL_CASH       DB 0Dh, 0Ah, '  Cash           : $'
+SALE_LBL_CHANGE     DB 0Dh, 0Ah, '  Change         : $'
+SALE_ERR_CASH_SHORT DB 0Dh, 0Ah, '[ERR] Cash is less than amount due. Sale cancelled.', 0Dh, 0Ah, '$'

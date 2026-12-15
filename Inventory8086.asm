@@ -444,13 +444,190 @@ MOD_RESTOCK_ITEM PROC
     RET
 MOD_RESTOCK_ITEM ENDP
 
-; [5] Process Sale / Checkout (Check stock, apply FLAT_DISCOUNT if >= 1000)
+; [5] Process Sale / Checkout
+; Flow: ask for a product code, find it, request a quantity, and check stock.
+;       Calculate the total and discount, collect enough cash, update the
+;       inventory, and print the change.
+; Inventory and revenue stay unchanged until every check has passed.
 MOD_PROCESS_SALE PROC
     PUSH AX
+    PUSH BX
+    PUSH CX
     PUSH DX
-    LEA DX, MSG_STUB_NOTICE
+    PUSH SI
+
+    ; ---- 3.1: Check that inventory contains a product ---------------------
+    CMP ITEM_COUNT, 0
+    JNE SALE_ASK_CODE
+    LEA DX, ERR_INV_EMPTY
+    JMP SALE_PRINT_MESSAGE
+
+SALE_ASK_CODE:
+    LEA DX, PROMPT_CODE
     CALL PRINT_STR
+    CALL READ_NUM                   ; Returns the code in AX; carry flag means invalid input
+    JNC SALE_CODE_READ_OK           ; Short jump over near JMP (8086 cond. jump limit +/-127B)
+    JMP SALE_BAD_NUM
+SALE_CODE_READ_OK:
+    CALL FIND_ITEM                  ; Returns the product index in SI; carry flag means not found
+    JNC SALE_ITEM_FOUND
+    JMP SALE_NOT_FOUND
+SALE_ITEM_FOUND:
+    MOV SALE_INDEX, SI
+
+    ; ---- 3.1: Check that quantity is positive and within available stock --
+    LEA DX, PROMPT_SALE_QTY
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC SALE_QTY_READ_OK
+    JMP SALE_BAD_NUM
+SALE_QTY_READ_OK:
+    CMP AX, 0
+    JNE SALE_QTY_NONZERO            ; Quantity must be greater than zero
+    JMP SALE_QTY_ZERO
+SALE_QTY_NONZERO:
+    MOV SALE_QTY, AX
+
+    MOV SI, SALE_INDEX
+    XOR BX, BX
+    MOV BL, ITEM_STOCK[SI]          ; Current stock count, zero-extended to 16 bits
+    CMP AX, BX
+    JBE SALE_STOCK_OK               ; Reject when (requested quantity > available stock)
+    JMP SALE_NO_STOCK
+SALE_STOCK_OK:
+
+    ; ---- 3.2: Calculate subtotal and check for arithmetic overflow --------
+    MOV BX, SI
+    SHL BX, 1                       ; Byte offset (product index * 2)
+    MOV AX, ITEM_PRICE[BX]
+    MOV CX, SALE_QTY
+    MUL CX                          ; Subtotal (unit price * quantity); 32-bit result in DX:AX
+    CMP DX, 0                       ; DX != 0 means (subtotal > 65,535)
+    JE  SALE_SUBTOTAL_OK
+    JMP SALE_OVERFLOW
+SALE_SUBTOTAL_OK:
+    MOV SALE_SUBTOTAL, AX
+
+    ; ---- 3.2: Apply flat discount when subtotal reaches the threshold ----
+    MOV SALE_DISCOUNT, 0
+    CMP AX, DISCOUNT_THRESHOLD      ; Apply discount when (subtotal >= 1,000)
+    JB  SALE_SET_FINAL
+    MOV SALE_DISCOUNT, FLAT_DISCOUNT
+    SUB AX, FLAT_DISCOUNT           ; Amount due (subtotal - 100)
+SALE_SET_FINAL:
+    MOV SALE_FINAL_TOTAL, AX
+
+    ; ---- Check revenue and units-sold totals before changing inventory ----
+    MOV DX, TOTAL_REVENUE
+    ADD DX, AX                      ; New revenue (current revenue + amount due)
+    JNC SALE_REV_OK
+    JMP SALE_OVERFLOW
+SALE_REV_OK:
+    MOV BX, SALE_INDEX
+    SHL BX, 1
+    MOV DX, ITEM_SOLD[BX]
+    ADD DX, SALE_QTY                ; New sold count (current sold count + quantity)
+    JNC SALE_SOLD_OK
+    JMP SALE_OVERFLOW
+SALE_SOLD_OK:
+
+    ; ---- Print the subtotal, discount, and amount due ---------------------
+    CALL PRINT_CRLF
+    LEA DX, LBL_SUBTOTAL
+    CALL PRINT_STR
+    MOV AX, SALE_SUBTOTAL
+    CALL PRINT_NUM
+
+    CMP SALE_DISCOUNT, 0
+    JE  SALE_PRINT_NODISC
+    LEA DX, LBL_DISCOUNT
+    CALL PRINT_STR
+    MOV AX, SALE_DISCOUNT
+    CALL PRINT_NUM
+    JMP SALE_PRINT_FINAL
+SALE_PRINT_NODISC:
+    LEA DX, LBL_NO_DISCOUNT
+    CALL PRINT_STR
+SALE_PRINT_FINAL:
+    LEA DX, LBL_FINAL_TOTAL
+    CALL PRINT_STR
+    MOV AX, SALE_FINAL_TOTAL
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+
+    ; ---- 3.2: Require enough cash to cover the amount due -----------------
+    LEA DX, SALE_PROMPT_CASH
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC SALE_CASH_READ_OK
+    JMP SALE_BAD_NUM
+SALE_CASH_READ_OK:
+    MOV SALE_CASH, AX
+    CMP AX, SALE_FINAL_TOTAL        ; Cash received must be >= amount due (cash >= final total)
+    JAE SALE_CASH_OK
+    JMP SALE_CASH_SHORT
+SALE_CASH_OK:
+
+    ; ---- Update inventory after every check has passed --------------------
+    MOV SI, SALE_INDEX
+    MOV CX, SALE_QTY
+    MOV AL, ITEM_STOCK[SI]
+    SUB AL, CL                      ; New stock (previous stock - requested quantity)
+    MOV ITEM_STOCK[SI], AL
+
+    MOV BX, SI
+    SHL BX, 1
+    MOV AX, ITEM_SOLD[BX]
+    ADD AX, SALE_QTY
+    MOV ITEM_SOLD[BX], AX           ; New sold count (previous count + quantity)
+
+    MOV AX, TOTAL_REVENUE
+    ADD AX, SALE_FINAL_TOTAL
+    MOV TOTAL_REVENUE, AX           ; New revenue (previous revenue + amount due)
+
+    ; ---- Print the cash received and the change to return -----------------
+    LEA DX, SALE_LBL_CASH
+    CALL PRINT_STR
+    MOV AX, SALE_CASH
+    CALL PRINT_NUM
+
+    LEA DX, SALE_LBL_CHANGE
+    CALL PRINT_STR
+    MOV AX, SALE_CASH
+    SUB AX, SALE_FINAL_TOTAL        ; Change (cash received - amount due)
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+
+    LEA DX, MSG_SALE_OK
+    JMP SALE_PRINT_MESSAGE
+
+; ---- Each error selects a message and jumps to the shared message printer -
+SALE_BAD_NUM:
+    LEA DX, ERR_INVALID_NUM
+    JMP SALE_PRINT_MESSAGE
+SALE_NOT_FOUND:
+    LEA DX, ERR_NOT_FOUND
+    JMP SALE_PRINT_MESSAGE
+SALE_QTY_ZERO:
+    LEA DX, ERR_QTY_ZERO
+    JMP SALE_PRINT_MESSAGE
+SALE_NO_STOCK:
+    LEA DX, ERR_NO_STOCK
+    JMP SALE_PRINT_MESSAGE
+SALE_OVERFLOW:
+    LEA DX, ERR_OVERFLOW
+    JMP SALE_PRINT_MESSAGE
+SALE_CASH_SHORT:
+    LEA DX, SALE_ERR_CASH_SHORT
+
+SALE_PRINT_MESSAGE:                 ; Print the selected message and return
+    CALL PRINT_STR
+
+SALE_DONE:
+    POP SI
     POP DX
+    POP CX
+    POP BX
     POP AX
     RET
 MOD_PROCESS_SALE ENDP
