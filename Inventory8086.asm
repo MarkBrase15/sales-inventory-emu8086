@@ -632,16 +632,241 @@ SALE_DONE:
     RET
 MOD_PROCESS_SALE ENDP
 
-; [6] Daily Sales Summary Report (Registered count, units sold, TOTAL_REVENUE)
+; ----------------------------------------------------------------------------
+; [6] MOD_DAILY_REPORT / DAILY_REPORT (Task 3.3: View Daily Sales Summary)
+; Purpose:   Displays a per-product daily sales summary (code, name, unit
+;            price, units sold, and gross sales = price * sold) followed by
+;            registered product count, total units sold, and Grand Total
+;            Daily Revenue (TOTAL_REVENUE).
+; Inputs:    Reads ITEM_COUNT, ITEM_CODES, ITEM_NAMES, ITEM_PRICE, ITEM_SOLD,
+;            and TOTAL_REVENUE from shared .DATA segment.
+; Outputs:   Formatted daily sales summary printed to console.
+; Modified:  RPT_TOTAL_UNITS, RPT_UNITS_OVF, RPT_LIMIT, FLAGS.
+; Preserved: AX, BX, CX, DX, SI, DI.
+; Notes:     - MOD_DAILY_REPORT delegates directly to DAILY_REPORT so both
+;              menu dispatch and direct calls to DAILY_REPORT work identically.
+;            - Guards 16-bit unsigned overflow on price * sold (DX != 0) and
+;              on RPT_TOTAL_UNITS accumulation (JC), printing ">65535".
+;            - All conditional jumps stay strictly short (< 30 bytes).
+; ----------------------------------------------------------------------------
 MOD_DAILY_REPORT PROC
-    PUSH AX
-    PUSH DX
-    LEA DX, MSG_STUB_NOTICE
-    CALL PRINT_STR
-    POP DX
-    POP AX
+    CALL DAILY_REPORT
     RET
 MOD_DAILY_REPORT ENDP
+
+DAILY_REPORT PROC
+    PUSH AX
+    PUSH BX
+    PUSH CX
+    PUSH DX
+    PUSH SI
+    PUSH DI
+
+    ; Print report banner
+    LEA DX, HDR_REPORT
+    CALL PRINT_STR
+
+    ; Reset summary accumulators
+    MOV RPT_TOTAL_UNITS, 0
+    MOV RPT_UNITS_OVF, 0
+
+    ; Check whether any products are registered
+    XOR AX, AX
+    MOV AL, ITEM_COUNT
+    CMP AX, 0
+    JNE RPT_HAS_ITEMS
+    LEA DX, ERR_INV_EMPTY
+    CALL PRINT_STR
+    JMP RPT_PRINT_SUMMARY
+
+RPT_HAS_ITEMS:
+    ; Clamp loop limit defensively to MAX_ITEMS (10)
+    CMP AX, MAX_ITEMS
+    JBE RPT_LIMIT_OK
+    MOV AX, MAX_ITEMS
+RPT_LIMIT_OK:
+    MOV RPT_LIMIT, AX
+
+    ; Print per-product table header
+    LEA DX, RPT_HDR_COLS
+    CALL PRINT_STR
+
+    XOR SI, SI                  ; SI = logical product index i (0 .. RPT_LIMIT - 1)
+
+RPT_ITEM_LOOP:
+    CMP SI, RPT_LIMIT
+    JB  RPT_PROCESS_ROW
+    JMP RPT_PRINT_SUMMARY
+
+RPT_PROCESS_ROW:
+    ; Compute word-array byte offset: BX = SI * 2
+    MOV BX, SI
+    SHL BX, 1
+
+    ; Defensive check: skip empty slot if ITEM_CODES[BX] == EMPTY_SLOT (0)
+    MOV AX, ITEM_CODES[BX]
+    CMP AX, EMPTY_SLOT
+    JNE RPT_ROW_ACTIVE
+    JMP RPT_NEXT_ITEM
+
+RPT_ROW_ACTIVE:
+    ; 1. Print Product Code
+    CALL PRINT_NUM
+    LEA DX, MSG_TAB_SPACE
+    CALL PRINT_STR
+
+    ; 2. Compute name pointer DI = OFFSET ITEM_NAMES + (SI * NAME_STRIDE)
+    ;    Note: MUL clobbers AX and DX; both are free here.
+    MOV AX, SI
+    MOV CX, NAME_STRIDE
+    MUL CX                      ; DX:AX = i * 20 (max 9 * 20 = 180; DX = 0)
+    LEA DI, ITEM_NAMES
+    ADD DI, AX
+    CALL RPT_PRINT_NAME_COL     ; Prints up to 19 chars and pads to 20 columns
+
+    ; 3. Print Unit Price
+    MOV AX, ITEM_PRICE[BX]
+    CALL PRINT_NUM
+    LEA DX, MSG_TAB_SPACE
+    CALL PRINT_STR
+
+    ; 4. Print Units Sold and accumulate RPT_TOTAL_UNITS
+    MOV CX, ITEM_SOLD[BX]       ; CX = units sold for product i
+    MOV AX, CX
+    CALL PRINT_NUM
+    LEA DX, MSG_TAB_SPACE
+    CALL PRINT_STR
+
+    CMP RPT_UNITS_OVF, 0
+    JNE RPT_CALC_GROSS
+    MOV AX, RPT_TOTAL_UNITS
+    ADD AX, CX                  ; Accumulate total units sold (unsigned 16-bit)
+    JNC RPT_STORE_UNITS
+    MOV RPT_UNITS_OVF, 1        ; Flag overflow if total units > 65535
+    JMP RPT_CALC_GROSS
+RPT_STORE_UNITS:
+    MOV RPT_TOTAL_UNITS, AX
+
+RPT_CALC_GROSS:
+    ; 5. Compute Gross Sales = ITEM_PRICE[BX] * ITEM_SOLD[BX]
+    MOV AX, ITEM_PRICE[BX]
+    MUL CX                      ; DX:AX = price * sold (clobbers AX and DX)
+    CMP DX, 0                   ; DX != 0 means product sales > 65535
+    JE  RPT_GROSS_OK
+    LEA DX, RPT_OVERFLOW_TAG
+    CALL PRINT_STR
+    JMP RPT_ROW_END
+RPT_GROSS_OK:
+    CALL PRINT_NUM
+
+RPT_ROW_END:
+    CALL PRINT_CRLF
+
+RPT_NEXT_ITEM:
+    INC SI
+    JMP RPT_ITEM_LOOP
+
+RPT_PRINT_SUMMARY:
+    ; Print divider and grand summary lines
+    LEA DX, MSG_THIN_LINE
+    CALL PRINT_STR
+
+    ; Registered Products count
+    LEA DX, LBL_TOTAL_ITEMS
+    CALL PRINT_STR
+    XOR AX, AX
+    MOV AL, ITEM_COUNT
+    CALL PRINT_NUM
+
+    ; Total Units Sold across all products
+    LEA DX, RPT_LBL_TOTAL_UNITS
+    CALL PRINT_STR
+    CMP RPT_UNITS_OVF, 0
+    JE  RPT_SHOW_UNITS
+    LEA DX, RPT_OVERFLOW_TAG
+    CALL PRINT_STR
+    JMP RPT_SHOW_REVENUE
+RPT_SHOW_UNITS:
+    MOV AX, RPT_TOTAL_UNITS
+    CALL PRINT_NUM
+
+RPT_SHOW_REVENUE:
+    ; Grand Total Daily Revenue (TOTAL_REVENUE)
+    LEA DX, LBL_TOTAL_REVENUE
+    CALL PRINT_STR
+    MOV AX, TOTAL_REVENUE
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+
+    LEA DX, RPT_NOTE_DISCOUNT
+    CALL PRINT_STR
+
+    LEA DX, MSG_DIVIDER
+    CALL PRINT_STR
+
+RPT_DONE:
+    POP DI
+    POP SI
+    POP DX
+    POP CX
+    POP BX
+    POP AX
+    RET
+DAILY_REPORT ENDP
+
+; ----------------------------------------------------------------------------
+; RPT_PRINT_NAME_COL (Helper for DAILY_REPORT)
+; Purpose:   Prints a product name from [DI] (stopping at '$', NUL, or
+;            MAX_NAME_LEN) and pads with spaces to NAME_STRIDE (20) columns
+;            so table columns align cleanly and never bleed past the record.
+; Inputs:    DI = offset of 20-byte product name record in DS.
+; Outputs:   Prints exactly NAME_STRIDE (20) characters to console.
+; Modified:  FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
+; ----------------------------------------------------------------------------
+RPT_PRINT_NAME_COL PROC
+    PUSH AX
+    PUSH CX
+    PUSH DX
+    PUSH DI
+
+    MOV CX, MAX_NAME_LEN        ; Read at most 19 printable characters
+    XOR DX, DX                  ; DH = printed character count (0..19)
+
+RPT_NC_LOOP:
+    MOV AL, [DI]
+    CMP AL, ASCII_DOLLAR        ; Stop at '$' terminator
+    JE  RPT_NC_PAD
+    CMP AL, 0                   ; Defensive stop at NUL byte
+    JE  RPT_NC_PAD
+    MOV DL, AL
+    MOV AH, DOS_WRITE_CHAR
+    INT 21h
+    INC DI
+    INC DH
+    LOOP RPT_NC_LOOP
+
+RPT_NC_PAD:
+    MOV AL, NAME_STRIDE         ; Compute remaining padding = 20 - DH (1..20)
+    SUB AL, DH
+    XOR CX, CX
+    MOV CL, AL
+    CMP CX, 0
+    JE  RPT_NC_DONE
+
+RPT_NC_SPACE_LOOP:
+    MOV DL, ASCII_SPACE
+    MOV AH, DOS_WRITE_CHAR
+    INT 21h
+    LOOP RPT_NC_SPACE_LOOP
+
+RPT_NC_DONE:
+    POP DI
+    POP DX
+    POP CX
+    POP AX
+    RET
+RPT_PRINT_NAME_COL ENDP
 
 
 ; ============================================================================

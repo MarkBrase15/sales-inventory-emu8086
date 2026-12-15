@@ -62,6 +62,8 @@ ASCII_NINE          EQU 39h     ; ASCII '9' (upper bound for decimal digits)
 ASCII_CR            EQU 0Dh     ; Carriage Return (Enter key terminates input)
 DOS_READ_CHAR_ECHO  EQU 01h     ; INT 21h service: read char with echo into AL
 DOS_WRITE_CHAR      EQU 02h     ; INT 21h service: write char in DL to console
+ASCII_SPACE         EQU 20h     ; ASCII space character for report padding
+ASCII_DOLLAR        EQU 24h     ; ASCII '$' string terminator
 
 
 ; ----------------------------------------------------------------------------
@@ -144,6 +146,11 @@ SALE_SUBTOTAL       DW 0        ; Unit price multiplied by quantity
 SALE_DISCOUNT       DW 0        ; Applied discount (0 or FLAT_DISCOUNT)
 SALE_FINAL_TOTAL    DW 0        ; Amount due after discount
 SALE_CASH           DW 0        ; Cash tendered by the customer
+
+; State reserved for DAILY_REPORT (Task 3.3)
+RPT_TOTAL_UNITS     DW 0        ; Sum of ITEM_SOLD across all registered products
+RPT_UNITS_OVF       DB 0        ; 1 if RPT_TOTAL_UNITS exceeded 65535
+RPT_LIMIT           DW 0        ; Loop bound (ITEM_COUNT zero-extended to 16 bits)
 
 
 ; ----------------------------------------------------------------------------
@@ -244,3 +251,12 @@ SALE_PROMPT_CASH    DB 0Dh, 0Ah, 'Enter Cash Tendered: $'
 SALE_LBL_CASH       DB 0Dh, 0Ah, '  Cash           : $'
 SALE_LBL_CHANGE     DB 0Dh, 0Ah, '  Change         : $'
 SALE_ERR_CASH_SHORT DB 0Dh, 0Ah, '[ERR] Cash is less than amount due. Sale cancelled.', 0Dh, 0Ah, '$'
+
+; ----------------------------------------------------------------------------
+; 11. Daily Sales Summary Report Strings (Task 3.3)
+; ----------------------------------------------------------------------------
+RPT_HDR_COLS        DB 0Dh, 0Ah, 'CODE   NAME                PRICE   SOLD   GROSS SALES'
+                    DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
+RPT_LBL_TOTAL_UNITS DB 0Dh, 0Ah, '  Total Units Sold    : $'
+RPT_OVERFLOW_TAG    DB '>65535$'
+RPT_NOTE_DISCOUNT   DB 0Dh, 0Ah, '  (Grand Total Revenue is net of any -100 discounts.)', 0Dh, 0Ah, '$'
