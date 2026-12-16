@@ -1,4 +1,3 @@
-; ============================================================================
 ; FILE:        Inventory8086.asm
 ; PROJECT:     16-Bit Sales & Inventory Management System
 ; PURPOSE:     Console-based sales and inventory manager supporting up to 10
@@ -8,7 +7,6 @@
 ; ASSEMBLER:   emu8086 (Intel 8086 16-bit, .MODEL SMALL, .STACK 100h)
 ; SHARED DATA: data_defs.inc (constants, parallel arrays, buffers, strings)
 ; CONVENTIONS: CALLING_CONVENTIONS.md (registers, offsets, stack, jumps)
-; ============================================================================
 ; PROCEDURE INDEX:
 ;   Entry Point:
 ;     MAIN                    - Initializes DS/ES and runs main menu loop
@@ -34,14 +32,11 @@
 ;       RPT_PRINT_NAME_COL    -     Prints 20-column padded product name
 ;   Removable Test Driver:
 ;     TEST_IO_1_3             - Interactive verification for READ_NUM/PRINT_NUM
-; ============================================================================
 
 .MODEL SMALL
 .STACK 100h
 
-; ============================================================================
 ; DATA SEGMENT
-; ============================================================================
 .DATA
     INCLUDE 'data_defs.inc'
 
@@ -55,16 +50,11 @@ TEST_SPACE          DB ' $'
     ; === END REMOVABLE TEST DATA (Task 1.3) ===
 
 
-; ============================================================================
 ; CODE SEGMENT
-; ============================================================================
 .CODE
 
-; ============================================================================
 ; MAIN ENTRY POINT
-; ============================================================================
 
-; ----------------------------------------------------------------------------
 ; MAIN
 ; Purpose:   Initializes DS and ES to @DATA, displays the main menu in a loop,
 ;            and dispatches user selections to feature modules until exit.
@@ -72,7 +62,6 @@ TEST_SPACE          DB ' $'
 ; Outputs:   Exits cleanly to DOS via INT 21h / AX=DOS_EXIT_OK (4C00h).
 ; Modified:  AX, DX, DS, ES, FLAGS (top-level entry point).
 ; Preserved: N/A (terminates process on exit).
-; ----------------------------------------------------------------------------
 MAIN PROC
     MOV AX, @DATA
     MOV DS, AX
@@ -171,18 +160,14 @@ MAIN_OPT_EXIT:
 MAIN ENDP
 
 
-; ============================================================================
 ; BASIC CONSOLE HELPERS
-; ============================================================================
 
-; ----------------------------------------------------------------------------
 ; PRINT_STR
 ; Purpose:   Prints a '$'-terminated string from DS:DX via INT 21h / AH=09h.
 ; Inputs:    DX = offset of '$'-terminated string in DS.
 ; Outputs:   String written to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 PRINT_STR PROC
     PUSH AX
     MOV AH, DOS_PRINT_STR
@@ -191,14 +176,12 @@ PRINT_STR PROC
     RET
 PRINT_STR ENDP
 
-; ----------------------------------------------------------------------------
 ; PRINT_CRLF
 ; Purpose:   Prints a carriage return + line feed (0Dh, 0Ah) to console.
 ; Inputs:    None.
 ; Outputs:   Newline written to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 PRINT_CRLF PROC
     PUSH AX
     PUSH DX
@@ -210,7 +193,6 @@ PRINT_CRLF PROC
     RET
 PRINT_CRLF ENDP
 
-; ----------------------------------------------------------------------------
 ; WAIT_KEY
 ; Purpose:   Displays "Press any key to continue...", waits for one un-echoed
 ;            keypress (INT 21h / AH=08h), and prints a trailing newline.
@@ -218,7 +200,6 @@ PRINT_CRLF ENDP
 ; Outputs:   Prompt and newline written to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 WAIT_KEY PROC
     PUSH AX
     PUSH DX
@@ -234,12 +215,9 @@ WAIT_KEY PROC
 WAIT_KEY ENDP
 
 
-; ============================================================================
 ; SHARED UTILITY SUBROUTINES
 ; Follow the exact input/output contracts in CALLING_CONVENTIONS.md.
-; ============================================================================
 
-; ----------------------------------------------------------------------------
 ; READ_NUM (Task 1.3: Multi-Digit Unsigned Input)
 ; Purpose:   Reads an unsigned decimal integer (0..65535) from the console
 ;            one character at a time via DOS INT 21h / AH=01h, terminating
@@ -256,7 +234,6 @@ WAIT_KEY ENDP
 ;              corrupt the next prompt, then returns AX = 0 with CF = 1.
 ;            - Does not emit a trailing LF; caller prints CRLF or a
 ;              CRLF-prefixed message (such as ERR_INVALID_NUM).
-; ----------------------------------------------------------------------------
 READ_NUM PROC
     PUSH BX
     PUSH CX
@@ -333,7 +310,6 @@ READ_NUM_DONE:
     RET
 READ_NUM ENDP
 
-; ----------------------------------------------------------------------------
 ; PRINT_NUM (Task 1.3: Multi-Digit Unsigned Output)
 ; Purpose:   Prints a 16-bit unsigned integer (0..65535) in decimal without
 ;            leading zeros using DOS INT 21h / AH=02h.
@@ -344,7 +320,6 @@ READ_NUM ENDP
 ; Notes:     Uses repeated DIV by DEC_BASE (10), pushing remainders onto the
 ;            stack and popping CX digits in reverse order. Stack is strictly
 ;            balanced on all exit paths.
-; ----------------------------------------------------------------------------
 PRINT_NUM PROC
     PUSH AX
     PUSH BX
@@ -389,7 +364,6 @@ PRINT_NUM_DONE:
     RET
 PRINT_NUM ENDP
 
-; ----------------------------------------------------------------------------
 ; READ_STR (STUB - TODO: Task 1.2)
 ; Purpose:   Reads a product name from the keyboard into a 20-byte slot in
 ;            ITEM_NAMES and terminates it with '$'.
@@ -398,7 +372,6 @@ PRINT_NUM ENDP
 ; Outputs:   AX = actual characters copied (0..19); destination ends with '$'.
 ; Modified:  AX, FLAGS.
 ; Preserved: BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 READ_STR PROC
     PUSH BX
     PUSH CX
@@ -415,7 +388,6 @@ READ_STR PROC
     RET
 READ_STR ENDP
 
-; ----------------------------------------------------------------------------
 ; FIND_ITEM (STUB - TODO: Task 1.3)
 ; Purpose:   Linearly searches ITEM_CODES[0 .. ITEM_COUNT - 1] for a product.
 ; Inputs:    AX = product code to search (100..9999).
@@ -423,7 +395,6 @@ READ_STR ENDP
 ;            Not found -> SI = ITEM_NOT_FOUND (0FFFFh), CF = 1.
 ; Modified:  SI, FLAGS.
 ; Preserved: AX, BX, CX, DX, DI.
-; ----------------------------------------------------------------------------
 FIND_ITEM PROC
     PUSH BX
     PUSH CX
@@ -436,11 +407,8 @@ FIND_ITEM PROC
 FIND_ITEM ENDP
 
 
-; ============================================================================
 ; FEATURE MODULES (TEAM MODULES 1 - 6)
-; ============================================================================
 
-; ----------------------------------------------------------------------------
 ; [1] MOD_ADD_ITEM (STUB)
 ; Purpose:   Registers a new product (validated code 100..9999, unique, name,
 ;            price 10..5000, initial stock 1..100). Currently prints stub note.
@@ -448,7 +416,6 @@ FIND_ITEM ENDP
 ; Outputs:   Writes status message to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 MOD_ADD_ITEM PROC
     PUSH AX
     PUSH DX
@@ -459,7 +426,6 @@ MOD_ADD_ITEM PROC
     RET
 MOD_ADD_ITEM ENDP
 
-; ----------------------------------------------------------------------------
 ; [2] MOD_VIEW_INVENTORY (STUB)
 ; Purpose:   Displays all registered products and flags items with stock <=
 ;            LOW_STOCK_THRESHOLD (5) or out of stock. Currently prints stub.
@@ -467,7 +433,6 @@ MOD_ADD_ITEM ENDP
 ; Outputs:   Writes status message to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 MOD_VIEW_INVENTORY PROC
     PUSH AX
     PUSH DX
@@ -478,7 +443,6 @@ MOD_VIEW_INVENTORY PROC
     RET
 MOD_VIEW_INVENTORY ENDP
 
-; ----------------------------------------------------------------------------
 ; [3] MOD_SEARCH_ITEM (STUB)
 ; Purpose:   Prompts for a product code, searches via FIND_ITEM, and displays
 ;            matching product details. Currently prints stub notice.
@@ -486,7 +450,6 @@ MOD_VIEW_INVENTORY ENDP
 ; Outputs:   Writes status message to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 MOD_SEARCH_ITEM PROC
     PUSH AX
     PUSH DX
@@ -497,7 +460,6 @@ MOD_SEARCH_ITEM PROC
     RET
 MOD_SEARCH_ITEM ENDP
 
-; ----------------------------------------------------------------------------
 ; [4] MOD_RESTOCK_ITEM (STUB)
 ; Purpose:   Adds stock to an existing product while enforcing the 8-bit
 ;            unsigned cap (MAX_STOCK_CAP = 255). Currently prints stub notice.
@@ -505,7 +467,6 @@ MOD_SEARCH_ITEM ENDP
 ; Outputs:   Writes status message to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 MOD_RESTOCK_ITEM PROC
     PUSH AX
     PUSH DX
@@ -516,7 +477,6 @@ MOD_RESTOCK_ITEM PROC
     RET
 MOD_RESTOCK_ITEM ENDP
 
-; ----------------------------------------------------------------------------
 ; [5] MOD_PROCESS_SALE (Tasks 3.1 & 3.2: Process Sale / Checkout)
 ; Purpose:   Prompts for product code and quantity, validates stock and 16-bit
 ;            overflow limits, applies FLAT_DISCOUNT (100) when subtotal >=
@@ -530,7 +490,6 @@ MOD_RESTOCK_ITEM ENDP
 ;            SALE_FINAL_TOTAL, SALE_CASH, ITEM_STOCK, ITEM_SOLD,
 ;            TOTAL_REVENUE, FLAGS.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 MOD_PROCESS_SALE PROC
     PUSH AX
     PUSH BX
@@ -538,7 +497,7 @@ MOD_PROCESS_SALE PROC
     PUSH DX
     PUSH SI
 
-    ; ---- 3.1: Check that inventory contains a product ---------------------
+    ; 3.1: Check that inventory contains a product
     CMP ITEM_COUNT, 0
     JNE SALE_ASK_CODE
     LEA DX, ERR_INV_EMPTY
@@ -557,7 +516,7 @@ SALE_CODE_READ_OK:
 SALE_ITEM_FOUND:
     MOV SALE_INDEX, SI
 
-    ; ---- 3.1: Check that quantity is positive and within available stock --
+    ; 3.1: Check that quantity is positive and within available stock
     LEA DX, PROMPT_SALE_QTY
     CALL PRINT_STR
     CALL READ_NUM
@@ -578,7 +537,7 @@ SALE_QTY_NONZERO:
     JMP SALE_NO_STOCK
 SALE_STOCK_OK:
 
-    ; ---- 3.2: Calculate subtotal and check for arithmetic overflow --------
+    ; 3.2: Calculate subtotal and check for arithmetic overflow
     MOV BX, SI
     SHL BX, 1                       ; Byte offset (product index * 2)
     MOV AX, ITEM_PRICE[BX]
@@ -590,7 +549,7 @@ SALE_STOCK_OK:
 SALE_SUBTOTAL_OK:
     MOV SALE_SUBTOTAL, AX
 
-    ; ---- 3.2: Apply flat discount when subtotal reaches the threshold ----
+    ; 3.2: Apply flat discount when subtotal reaches the threshold
     MOV SALE_DISCOUNT, 0
     CMP AX, DISCOUNT_THRESHOLD      ; Apply discount when (subtotal >= 1,000)
     JB  SALE_SET_FINAL
@@ -599,7 +558,7 @@ SALE_SUBTOTAL_OK:
 SALE_SET_FINAL:
     MOV SALE_FINAL_TOTAL, AX
 
-    ; ---- Check revenue and units-sold totals before changing inventory ----
+    ; Check revenue and units-sold totals before changing inventory
     MOV DX, TOTAL_REVENUE
     ADD DX, AX                      ; New revenue (current revenue + amount due)
     JNC SALE_REVENUE_OK
@@ -613,10 +572,10 @@ SALE_REVENUE_OK:
     JMP SALE_OVERFLOW
 SALE_SOLD_OK:
 
-    ; ---- Print the subtotal, discount, and amount due ---------------------
+    ; Print the subtotal, discount, and amount due
     CALL SALE_PRINT_SUMMARY
 
-    ; ---- 3.2: Require enough cash to cover the amount due -----------------
+    ; 3.2: Require enough cash to cover the amount due
     LEA DX, SALE_PROMPT_CASH
     CALL PRINT_STR
     CALL READ_NUM
@@ -629,13 +588,13 @@ SALE_CASH_READ_OK:
     JMP SALE_CASH_SHORT
 SALE_CASH_OK:
 
-    ; ---- Commit inventory updates and print cash / change receipt ---------
+    ; Commit inventory updates and print cash / change receipt
     CALL SALE_COMMIT_AND_RECEIPT
 
     LEA DX, MSG_SALE_OK
     JMP SALE_PRINT_MESSAGE
 
-; ---- Each error selects a message and jumps to the shared message printer -
+; Each error selects a message and jumps to the shared message printer
 SALE_BAD_NUM:
     LEA DX, ERR_INVALID_NUM
     JMP SALE_PRINT_MESSAGE
@@ -666,7 +625,6 @@ SALE_DONE:
     RET
 MOD_PROCESS_SALE ENDP
 
-; ----------------------------------------------------------------------------
 ; SALE_PRINT_SUMMARY (Helper for MOD_PROCESS_SALE)
 ; Purpose:   Displays the current checkout subtotal, applied flat discount
 ;            (or zero discount), and final amount due.
@@ -674,7 +632,6 @@ MOD_PROCESS_SALE ENDP
 ; Outputs:   Formatted checkout summary printed to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 SALE_PRINT_SUMMARY PROC
     PUSH AX
     PUSH DX
@@ -709,7 +666,6 @@ SALE_SUMMARY_FINAL:
     RET
 SALE_PRINT_SUMMARY ENDP
 
-; ----------------------------------------------------------------------------
 ; SALE_COMMIT_AND_RECEIPT (Helper for MOD_PROCESS_SALE)
 ; Purpose:   Applies validated sale updates to ITEM_STOCK, ITEM_SOLD, and
 ;            TOTAL_REVENUE, then prints cash tendered and change due.
@@ -718,7 +674,6 @@ SALE_PRINT_SUMMARY ENDP
 ;            prints cash and change lines to console.
 ; Modified:  ITEM_STOCK, ITEM_SOLD, TOTAL_REVENUE, FLAGS.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 SALE_COMMIT_AND_RECEIPT PROC
     PUSH AX
     PUSH BX
@@ -766,20 +721,17 @@ SALE_COMMIT_AND_RECEIPT PROC
     RET
 SALE_COMMIT_AND_RECEIPT ENDP
 
-; ----------------------------------------------------------------------------
 ; [6] MOD_DAILY_REPORT
 ; Purpose:   Menu dispatch wrapper that delegates directly to DAILY_REPORT.
 ; Inputs:    None (delegates to DAILY_REPORT).
 ; Outputs:   Same as DAILY_REPORT.
 ; Modified:  RPT_TOTAL_UNITS, RPT_UNITS_OVF, RPT_LIMIT, FLAGS.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 MOD_DAILY_REPORT PROC
     CALL DAILY_REPORT
     RET
 MOD_DAILY_REPORT ENDP
 
-; ----------------------------------------------------------------------------
 ; DAILY_REPORT (Task 3.3: View Daily Sales Summary)
 ; Purpose:   Displays a per-product daily sales summary (code, name, unit
 ;            price, units sold, and gross sales = price * sold) followed by
@@ -793,7 +745,6 @@ MOD_DAILY_REPORT ENDP
 ; Notes:     - Guards 16-bit unsigned overflow on price * sold (DX != 0) and
 ;              on RPT_TOTAL_UNITS accumulation (JC), printing ">65535".
 ;            - All conditional jumps stay strictly short (< 30 bytes).
-; ----------------------------------------------------------------------------
 DAILY_REPORT PROC
     PUSH AX
     PUSH BX
@@ -954,7 +905,6 @@ RPT_DONE:
     RET
 DAILY_REPORT ENDP
 
-; ----------------------------------------------------------------------------
 ; RPT_PRINT_NAME_COL (Helper for DAILY_REPORT)
 ; Purpose:   Prints a product name from [DI] (stopping at '$', NUL, or
 ;            MAX_NAME_LEN) and pads with spaces to NAME_STRIDE (20) columns
@@ -963,7 +913,6 @@ DAILY_REPORT ENDP
 ; Outputs:   Prints exactly NAME_STRIDE (20) characters to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 RPT_PRINT_NAME_COL PROC
     PUSH AX
     PUSH CX
@@ -1009,13 +958,10 @@ RPT_NAME_DONE:
 RPT_PRINT_NAME_COL ENDP
 
 
-; ============================================================================
 ; === BEGIN REMOVABLE TEST DRIVER (Task 1.3) ===
 ; Invoke from Main Menu by pressing 'T' (or 't').
 ; Delete the 4 "REMOVABLE TEST" blocks in this file before final release.
-; ============================================================================
 
-; ----------------------------------------------------------------------------
 ; TEST_IO_1_3 (Removable Test Driver for Task 1.3)
 ; Purpose:   Runs direct PRINT_NUM cases (0, 9, 10, 100, 12345, 65535), then
 ;            loops interactively testing READ_NUM -> PRINT_NUM / error output.
@@ -1023,7 +969,6 @@ RPT_PRINT_NAME_COL ENDP
 ; Outputs:   Test results written to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 TEST_IO_1_3 PROC
     PUSH AX
     PUSH DX
@@ -1031,7 +976,7 @@ TEST_IO_1_3 PROC
     LEA DX, TEST_HDR
     CALL PRINT_STR
 
-    ; --- Part A: Direct PRINT_NUM verification ---
+    ; Part A: Direct PRINT_NUM verification
     LEA DX, TEST_DIRECT_LBL
     CALL PRINT_STR
 
@@ -1064,7 +1009,7 @@ TEST_IO_1_3 PROC
     CALL PRINT_NUM
     CALL PRINT_CRLF
 
-    ; --- Part B: Interactive READ_NUM -> PRINT_NUM loop ---
+    ; Part B: Interactive READ_NUM -> PRINT_NUM loop
 TEST_IO_LOOP:
     LEA DX, TEST_PROMPT_NUM
     CALL PRINT_STR

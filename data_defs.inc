@@ -1,9 +1,7 @@
-; ============================================================================
 ; FILE:        data_defs.inc
 ; PROJECT:     16-Bit Sales & Inventory Management System (Inventory8086.asm)
 ; TARGET:      Intel 8086 / emu8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
 ; TASK:        1.1 - Shared Data Segment Layout & Constants
-; ============================================================================
 ; HOW TO INCLUDE IN Inventory8086.asm:
 ;
 ;     .MODEL SMALL
@@ -28,13 +26,10 @@
 ;   3. Always use UNSIGNED jumps (JB, JBE, JA, JAE, JC) for codes, prices,
 ;      stock counts, quantities, and revenue.
 ;   4. See CALLING_CONVENTIONS.md for register contracts & array offset math.
-; ============================================================================
 
 
-; ----------------------------------------------------------------------------
 ; 1. SYSTEM CONSTANTS (EQU)
 ;    Use these symbolic names instead of magic numbers across all modules.
-; ----------------------------------------------------------------------------
 MAX_ITEMS           EQU 10      ; Maximum registered products (indices 0..9)
 NAME_STRIDE         EQU 20      ; Bytes per product name slot (19 chars + '$')
 MAX_NAME_LEN        EQU 19      ; Max printable characters in a product name
@@ -87,14 +82,12 @@ KEY_YES_UPPER       EQU 'Y'     ; Confirmation key (uppercase)
 KEY_YES_LOWER       EQU 'y'     ; Confirmation key (lowercase)
 
 
-; ----------------------------------------------------------------------------
 ; 2. CORE PARALLEL INVENTORY ARRAYS & SYSTEM STATE
 ;    All 5 parallel arrays share the same logical index i (0 <= i < MAX_ITEMS).
 ;    Memory Offset Reference for index i in SI (0..9):
 ;      - Byte array (ITEM_STOCK):              offset = i * 1  -> ITEM_STOCK[SI]
 ;      - Word array (ITEM_CODES/PRICE/SOLD):   offset = i * 2  -> BX=SI; SHL BX,1
 ;      - Name array (ITEM_NAMES):              offset = i * 20 -> AX=SI; MUL 20
-; ----------------------------------------------------------------------------
 
 ; 10 product codes (16-bit unsigned, 2 bytes each = 20 bytes total).
 ; Valid range when registered: 100..9999. Value 0 indicates an empty slot.
@@ -126,12 +119,10 @@ TOTAL_REVENUE       DW 0
 ITEM_COUNT          DB 0
 
 
-; ----------------------------------------------------------------------------
 ; 3. KEYBOARD INPUT BUFFERS (DOS INT 21h / AH=0Ah FORMAT)
 ;    Format: Byte 0 = max buffer size (includes trailing 0Dh Enter key)
 ;            Byte 1 = actual characters typed (written by DOS)
 ;            Byte 2+ = typed characters terminated by 0Dh
-; ----------------------------------------------------------------------------
 
 ; For READ_STR: accepts up to 19 chars + Enter (20 bytes capacity).
 INPUT_STR_BUF       DB 20, 0, 20 DUP(0)
@@ -143,12 +134,10 @@ INPUT_NUM_BUF       DB 6, 0, 6 DUP(0)
 NUM_STR_BUF         DB 6 DUP('$')
 
 
-; ----------------------------------------------------------------------------
 ; 4. TEMPORARY SCRATCH VARIABLES
 ;    WARNING: Scratch variables are SHARED and VOLATILE.
 ;    Do NOT expect their values to survive across calls to another module.
 ;    Always initialize before use inside your own procedure.
-; ----------------------------------------------------------------------------
 TMP_INDEX           DW 0        ; Active array index (0..9) or ITEM_NOT_FOUND
 TMP_OFFSET          DW 0        ; Computed byte offset (i*2 or i*20)
 TMP_CODE            DW 0        ; Temporary product code during add/search
@@ -174,9 +163,7 @@ RPT_UNITS_OVF       DB 0        ; 1 if RPT_TOTAL_UNITS exceeded 65535
 RPT_LIMIT           DW 0        ; Loop bound (ITEM_COUNT zero-extended to 16 bits)
 
 
-; ----------------------------------------------------------------------------
 ; 5. FORMATTING & REUSABLE UI STRINGS (ALL '$'-TERMINATED FOR AH=09h)
-; ----------------------------------------------------------------------------
 CRLF                DB 0Dh, 0Ah, '$'
 MSG_DIVIDER         DB 0Dh, 0Ah, '========================================================', 0Dh, 0Ah, '$'
 MSG_THIN_LINE       DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
@@ -186,9 +173,7 @@ MSG_PRESS_KEY       DB 0Dh, 0Ah, 'Press any key to continue...$'
 MSG_STUB_NOTICE     DB 0Dh, 0Ah, '[TODO] This module is not implemented yet.', 0Dh, 0Ah, '$'
 
 
-; ----------------------------------------------------------------------------
 ; 6. MAIN MENU STRINGS
-; ----------------------------------------------------------------------------
 MSG_APP_BANNER      DB 0Dh, 0Ah, '========================================================'
                     DB 0Dh, 0Ah, '      SALES & INVENTORY MANAGEMENT SYSTEM (8086)        '
                     DB 0Dh, 0Ah, '========================================================', 0Dh, 0Ah, '$'
@@ -205,9 +190,7 @@ MSG_MAIN_MENU       DB 0Dh, 0Ah, '  [1] Add New Product'
 MSG_EXIT_BYE        DB 0Dh, 0Ah, 'Exiting Sales & Inventory System. Goodbye!', 0Dh, 0Ah, '$'
 
 
-; ----------------------------------------------------------------------------
 ; 7. MODULE PROMPT STRINGS
-; ----------------------------------------------------------------------------
 PROMPT_CODE         DB 0Dh, 0Ah, 'Enter Product Code (100-9999): $'
 PROMPT_NAME         DB 0Dh, 0Ah, 'Enter Product Name (max 19 chars): $'
 PROMPT_PRICE        DB 0Dh, 0Ah, 'Enter Unit Price (10-5000): $'
@@ -216,9 +199,7 @@ PROMPT_ADD_STOCK    DB 0Dh, 0Ah, 'Enter Quantity to Add (Restock): $'
 PROMPT_SALE_QTY     DB 0Dh, 0Ah, 'Enter Quantity to Purchase: $'
 
 
-; ----------------------------------------------------------------------------
 ; 8. TABLE HEADERS, STATUS & REPORT LABELS
-; ----------------------------------------------------------------------------
 HDR_INVENTORY       DB 0Dh, 0Ah, 'CODE   NAME                 PRICE   STOCK  SOLD   STATUS'
                     DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
 
@@ -244,9 +225,7 @@ LBL_TOTAL_ITEMS     DB 0Dh, 0Ah, '  Registered Products : $'
 LBL_TOTAL_REVENUE   DB 0Dh, 0Ah, '  Grand Total Revenue : $'
 
 
-; ----------------------------------------------------------------------------
 ; 9. SUCCESS & VALIDATION / ERROR MESSAGES
-; ----------------------------------------------------------------------------
 MSG_ADD_OK          DB 0Dh, 0Ah, '[OK] Product registered successfully.', 0Dh, 0Ah, '$'
 MSG_RESTOCK_OK      DB 0Dh, 0Ah, '[OK] Stock updated successfully.', 0Dh, 0Ah, '$'
 MSG_SALE_OK         DB 0Dh, 0Ah, '[OK] Sale completed and recorded.', 0Dh, 0Ah, '$'
@@ -266,17 +245,13 @@ ERR_STOCK_CAP       DB 0Dh, 0Ah, '[ERR] Restock exceeds 255 cap. Stock capped/re
 ERR_NO_STOCK        DB 0Dh, 0Ah, '[ERR] Insufficient stock for requested quantity.', 0Dh, 0Ah, '$'
 ERR_OVERFLOW        DB 0Dh, 0Ah, '[ERR] Arithmetic overflow (value exceeds 65535).', 0Dh, 0Ah, '$'
 
-; ----------------------------------------------------------------------------
 ; 10. POINT-OF-SALE CHECKOUT STRINGS (TASKS 3.1 & 3.2)
-; ----------------------------------------------------------------------------
 SALE_PROMPT_CASH    DB 0Dh, 0Ah, 'Enter Cash Tendered: $'
 SALE_LBL_CASH       DB 0Dh, 0Ah, '  Cash           : $'
 SALE_LBL_CHANGE     DB 0Dh, 0Ah, '  Change         : $'
 SALE_ERR_CASH_SHORT DB 0Dh, 0Ah, '[ERR] Cash is less than amount due. Sale cancelled.', 0Dh, 0Ah, '$'
 
-; ----------------------------------------------------------------------------
 ; 11. DAILY SALES SUMMARY REPORT STRINGS (TASK 3.3)
-; ----------------------------------------------------------------------------
 RPT_HDR_COLS        DB 0Dh, 0Ah, 'CODE   NAME                PRICE   SOLD   GROSS SALES'
                     DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
 RPT_LBL_TOTAL_UNITS DB 0Dh, 0Ah, '  Total Units Sold    : $'
