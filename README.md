@@ -20,7 +20,7 @@ A 16-bit console-based **Sales & Inventory Management System** written in **Inte
 
 ## Project Files
 
-- **`Inventory8086.asm`** — Master assembly source file containing `.MODEL SMALL`, `.DATA` include, main menu dispatch loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), and module procedure stubs.
+- **`Inventory8086.asm`** — Master assembly source file containing `.MODEL SMALL`, `.DATA` include, main menu dispatch loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), numeric I/O (`READ_NUM`, `PRINT_NUM`), implemented POS checkout (`MOD_PROCESS_SALE`, `SALE_PRINT_SUMMARY`, `SALE_COMMIT_AND_RECEIPT`) and daily sales report (`DAILY_REPORT`, `RPT_PRINT_NAME_COL`), plus remaining module stubs.
 - **`data_defs.inc`** — Shared `.DATA` segment with symbolic `EQU` constants, parallel inventory arrays (`ITEM_CODES`, `ITEM_NAMES`, `ITEM_PRICE`, `ITEM_STOCK`, `ITEM_SOLD`, `TOTAL_REVENUE`, `ITEM_COUNT`), DOS input buffers, scratch variables, and `$`-terminated strings.
 - **`CALLING_CONVENTIONS.md`** — Team engineering spec covering register roles, shared helper contracts (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), array offset formulas (`i*1`, `i*2`, `i*20`), strict LIFO `PUSH`/`POP` rules, and unsigned conditional jump pairs.
 - **`Inventory8086.txt`** — Plain-text starter overview and task plan.
