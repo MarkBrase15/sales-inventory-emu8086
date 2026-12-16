@@ -22,9 +22,6 @@
 .DATA
     INCLUDE 'data_defs.inc'
 
-    ; Temporary notice used only while feature modules are still stubs
-MSG_STUB_NOTICE     DB 0Dh, 0Ah, '[TODO] This module is not implemented yet.', 0Dh, 0Ah, '$'
-
     ; === BEGIN REMOVABLE TEST DATA (Task 1.3) ===
 TEST_HDR            DB 0Dh, 0Ah, '--- TASK 1.3 TEST DRIVER (READ_NUM / PRINT_NUM) ---', 0Dh, 0Ah, '$'
 TEST_DIRECT_LBL     DB 'Direct PRINT_NUM (0 9 10 100 12345 65535): $'
@@ -58,36 +55,36 @@ MAIN_LOOP:
     CALL PRINT_STR
 
     ; Read single menu key (echoed to console)
-    MOV AH, 01h
+    MOV AH, DOS_READ_CHAR_ECHO
     INT 21h                     ; AL = ASCII character typed
     CALL PRINT_CRLF
 
     ; Dispatch menu selection ('0'..'6')
-    CMP AL, '1'
+    CMP AL, KEY_ADD_ITEM
     JE  OPT_ADD_ITEM
 
-    CMP AL, '2'
+    CMP AL, KEY_VIEW_INV
     JE  OPT_VIEW_INV
 
-    CMP AL, '3'
+    CMP AL, KEY_SEARCH_ITEM
     JE  OPT_SEARCH_ITEM
 
-    CMP AL, '4'
+    CMP AL, KEY_RESTOCK
     JE  OPT_RESTOCK
 
-    CMP AL, '5'
+    CMP AL, KEY_PROCESS_SALE
     JE  OPT_SALE
 
-    CMP AL, '6'
+    CMP AL, KEY_DAILY_REPORT
     JE  OPT_REPORT
 
-    CMP AL, '0'
+    CMP AL, KEY_EXIT
     JE  OPT_EXIT
 
     ; === BEGIN REMOVABLE TEST HOOK (Task 1.3) ===
-    CMP AL, 'T'
+    CMP AL, KEY_TEST_UPPER
     JE  OPT_TEST_IO
-    CMP AL, 't'
+    CMP AL, KEY_TEST_LOWER
     JE  OPT_TEST_IO
     ; === END REMOVABLE TEST HOOK (Task 1.3) ===
 
@@ -137,7 +134,7 @@ OPT_TEST_IO:
 OPT_EXIT:
     LEA DX, MSG_EXIT_BYE
     CALL PRINT_STR
-    MOV AX, 4C00h               ; DOS Terminate Program (exit code 0)
+    MOV AX, DOS_EXIT_OK
     INT 21h
 MAIN ENDP
 
@@ -154,7 +151,7 @@ MAIN ENDP
 ; ----------------------------------------------------------------------------
 PRINT_STR PROC
     PUSH AX
-    MOV AH, 09h
+    MOV AH, DOS_PRINT_STR
     INT 21h
     POP AX
     RET
@@ -170,7 +167,7 @@ PRINT_CRLF PROC
     PUSH AX
     PUSH DX
     LEA DX, CRLF
-    MOV AH, 09h
+    MOV AH, DOS_PRINT_STR
     INT 21h
     POP DX
     POP AX
@@ -187,9 +184,9 @@ WAIT_KEY PROC
     PUSH AX
     PUSH DX
     LEA DX, MSG_PRESS_KEY
-    MOV AH, 09h
+    MOV AH, DOS_PRINT_STR
     INT 21h
-    MOV AH, 08h                 ; Read character without echo
+    MOV AH, DOS_READ_CHAR_NOECHO
     INT 21h
     CALL PRINT_CRLF
     POP DX
@@ -239,7 +236,7 @@ RN_READ_LOOP:
     CMP AL, ASCII_CR            ; Enter pressed (0Dh)?
     JE  RN_END_INPUT            ; Yes -> finalize result
 
-    CMP CH, 0                   ; Already failed on an earlier char?
+    CMP CH, FLAG_FALSE          ; Already failed on an earlier char?
     JNE RN_READ_LOOP            ; Yes -> keep draining input until Enter
 
     ; Reject any character outside '0'..'9' using unsigned comparisons
@@ -253,7 +250,7 @@ RN_READ_LOOP:
     SUB AL, ASCII_ZERO
     XOR AH, AH
     MOV DI, AX                  ; DI = digit (0..9)
-    MOV CL, 1                   ; Record that at least one digit was typed
+    MOV CL, FLAG_TRUE           ; Record that at least one digit was typed
 
     ; Step 1: AX = accumulator * 10 (16-bit unsigned MUL clobbers AX and DX)
     MOV AX, BX                  ; Load running total from safe register BX
@@ -270,13 +267,13 @@ RN_READ_LOOP:
     JMP RN_READ_LOOP
 
 RN_MARK_ERR:
-    MOV CH, 1                   ; Latch error; continue reading until ASCII_CR
+    MOV CH, FLAG_TRUE           ; Latch error; continue reading until ASCII_CR
     JMP RN_READ_LOOP
 
 RN_END_INPUT:
-    CMP CH, 0                   ; Any invalid character or overflow detected?
+    CMP CH, FLAG_FALSE          ; Any invalid character or overflow detected?
     JNE RN_FAIL
-    CMP CL, 0                   ; Empty input (Enter pressed with zero digits)?
+    CMP CL, FLAG_FALSE          ; Empty input (Enter pressed with zero digits)?
     JE  RN_FAIL
 
     ; Valid number: return BX in AX with CF = 0
@@ -668,7 +665,7 @@ DAILY_REPORT PROC
 
     ; Reset summary accumulators
     MOV RPT_TOTAL_UNITS, 0
-    MOV RPT_UNITS_OVF, 0
+    MOV RPT_UNITS_OVF, FLAG_FALSE
 
     ; Check whether any products are registered
     XOR AX, AX
@@ -737,12 +734,12 @@ RPT_ROW_ACTIVE:
     LEA DX, MSG_TAB_SPACE
     CALL PRINT_STR
 
-    CMP RPT_UNITS_OVF, 0
+    CMP RPT_UNITS_OVF, FLAG_FALSE
     JNE RPT_CALC_GROSS
     MOV AX, RPT_TOTAL_UNITS
     ADD AX, CX                  ; Accumulate total units sold (unsigned 16-bit)
     JNC RPT_STORE_UNITS
-    MOV RPT_UNITS_OVF, 1        ; Flag overflow if total units > 65535
+    MOV RPT_UNITS_OVF, FLAG_TRUE ; Flag overflow if total units > 65535
     JMP RPT_CALC_GROSS
 RPT_STORE_UNITS:
     MOV RPT_TOTAL_UNITS, AX
@@ -781,7 +778,7 @@ RPT_PRINT_SUMMARY:
     ; Total Units Sold across all products
     LEA DX, RPT_LBL_TOTAL_UNITS
     CALL PRINT_STR
-    CMP RPT_UNITS_OVF, 0
+    CMP RPT_UNITS_OVF, FLAG_FALSE
     JE  RPT_SHOW_UNITS
     LEA DX, RPT_OVERFLOW_TAG
     CALL PRINT_STR
@@ -837,7 +834,7 @@ RPT_NC_LOOP:
     MOV AL, [DI]
     CMP AL, ASCII_DOLLAR        ; Stop at '$' terminator
     JE  RPT_NC_PAD
-    CMP AL, 0                   ; Defensive stop at NUL byte
+    CMP AL, ASCII_NUL           ; Defensive stop at NUL byte
     JE  RPT_NC_PAD
     MOV DL, AL
     MOV AH, DOS_WRITE_CHAR
@@ -942,9 +939,9 @@ TIO_ASK_AGAIN:
     INT 21h
     CALL PRINT_CRLF
 
-    CMP AL, 'y'
+    CMP AL, KEY_YES_LOWER
     JE  TIO_LOOP
-    CMP AL, 'Y'
+    CMP AL, KEY_YES_UPPER
     JE  TIO_LOOP
 
     POP DX

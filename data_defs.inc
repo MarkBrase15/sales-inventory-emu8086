@@ -55,15 +55,36 @@ MAX_STOCK_CAP       EQU 255     ; Hard 8-bit unsigned ceiling on restock
 DISCOUNT_THRESHOLD  EQU 1000    ; Subtotal >= 1000 qualifies for flat discount
 FLAT_DISCOUNT       EQU 100     ; Flat discount subtracted from qualifying sale
 
-; Numeric I/O constants (Task 1.3: READ_NUM / PRINT_NUM)
+; Numeric I/O & DOS service constants
 DEC_BASE            EQU 10      ; Base-10 radix for decimal MUL / DIV
-ASCII_ZERO          EQU 30h     ; ASCII '0' (lower bound for decimal digits)
-ASCII_NINE          EQU 39h     ; ASCII '9' (upper bound for decimal digits)
+ASCII_NUL           EQU 00h     ; ASCII NUL byte (defensive string stop)
 ASCII_CR            EQU 0Dh     ; Carriage Return (Enter key terminates input)
-DOS_READ_CHAR_ECHO  EQU 01h     ; INT 21h service: read char with echo into AL
-DOS_WRITE_CHAR      EQU 02h     ; INT 21h service: write char in DL to console
 ASCII_SPACE         EQU 20h     ; ASCII space character for report padding
 ASCII_DOLLAR        EQU 24h     ; ASCII '$' string terminator
+ASCII_ZERO          EQU 30h     ; ASCII '0' (lower bound for decimal digits)
+ASCII_NINE          EQU 39h     ; ASCII '9' (upper bound for decimal digits)
+
+DOS_READ_CHAR_ECHO  EQU 01h     ; INT 21h service: read char with echo into AL
+DOS_WRITE_CHAR      EQU 02h     ; INT 21h service: write char in DL to console
+DOS_READ_CHAR_NOECHO EQU 08h    ; INT 21h service: read char without echo
+DOS_PRINT_STR       EQU 09h     ; INT 21h service: print '$'-terminated string
+DOS_EXIT_OK         EQU 4C00h   ; INT 21h service: terminate program (code 0)
+
+; Boolean flags and interactive menu / prompt keys
+FLAG_FALSE          EQU 0       ; 8-bit boolean false
+FLAG_TRUE           EQU 1       ; 8-bit boolean true
+
+KEY_EXIT            EQU '0'     ; Main menu: Exit System
+KEY_ADD_ITEM        EQU '1'     ; Main menu: Add New Product
+KEY_VIEW_INV        EQU '2'     ; Main menu: View Inventory & Stock Alerts
+KEY_SEARCH_ITEM     EQU '3'     ; Main menu: Search Product by Code
+KEY_RESTOCK         EQU '4'     ; Main menu: Restock Product
+KEY_PROCESS_SALE    EQU '5'     ; Main menu: Process Sale / Checkout
+KEY_DAILY_REPORT    EQU '6'     ; Main menu: Daily Sales Summary Report
+KEY_TEST_UPPER      EQU 'T'     ; Removable Task 1.3 test driver trigger
+KEY_TEST_LOWER      EQU 't'     ; Removable Task 1.3 test driver trigger
+KEY_YES_UPPER       EQU 'Y'     ; Confirmation key (uppercase)
+KEY_YES_LOWER       EQU 'y'     ; Confirmation key (lowercase)
 
 
 ; ----------------------------------------------------------------------------
@@ -162,6 +183,7 @@ MSG_THIN_LINE       DB 0Dh, 0Ah, '----------------------------------------------
 MSG_TAB_SPACE       DB '   $'
 MSG_COLON_SP        DB ': $'
 MSG_PRESS_KEY       DB 0Dh, 0Ah, 'Press any key to continue...$'
+MSG_STUB_NOTICE     DB 0Dh, 0Ah, '[TODO] This module is not implemented yet.', 0Dh, 0Ah, '$'
 
 
 ; ----------------------------------------------------------------------------
@@ -245,7 +267,7 @@ ERR_NO_STOCK        DB 0Dh, 0Ah, '[ERR] Insufficient stock for requested quantit
 ERR_OVERFLOW        DB 0Dh, 0Ah, '[ERR] Arithmetic overflow (value exceeds 65535).', 0Dh, 0Ah, '$'
 
 ; ----------------------------------------------------------------------------
-; 10. Point-of-Sale Checkout Strings
+; 10. POINT-OF-SALE CHECKOUT STRINGS (TASKS 3.1 & 3.2)
 ; ----------------------------------------------------------------------------
 SALE_PROMPT_CASH    DB 0Dh, 0Ah, 'Enter Cash Tendered: $'
 SALE_LBL_CASH       DB 0Dh, 0Ah, '  Cash           : $'
@@ -253,7 +275,7 @@ SALE_LBL_CHANGE     DB 0Dh, 0Ah, '  Change         : $'
 SALE_ERR_CASH_SHORT DB 0Dh, 0Ah, '[ERR] Cash is less than amount due. Sale cancelled.', 0Dh, 0Ah, '$'
 
 ; ----------------------------------------------------------------------------
-; 11. Daily Sales Summary Report Strings (Task 3.3)
+; 11. DAILY SALES SUMMARY REPORT STRINGS (TASK 3.3)
 ; ----------------------------------------------------------------------------
 RPT_HDR_COLS        DB 0Dh, 0Ah, 'CODE   NAME                PRICE   SOLD   GROSS SALES'
                     DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
