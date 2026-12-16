@@ -61,31 +61,31 @@ MAIN_LOOP:
 
     ; Dispatch menu selection ('0'..'6')
     CMP AL, KEY_ADD_ITEM
-    JE  OPT_ADD_ITEM
+    JE  MAIN_OPT_ADD_ITEM
 
     CMP AL, KEY_VIEW_INV
-    JE  OPT_VIEW_INV
+    JE  MAIN_OPT_VIEW_INV
 
     CMP AL, KEY_SEARCH_ITEM
-    JE  OPT_SEARCH_ITEM
+    JE  MAIN_OPT_SEARCH_ITEM
 
     CMP AL, KEY_RESTOCK
-    JE  OPT_RESTOCK
+    JE  MAIN_OPT_RESTOCK
 
     CMP AL, KEY_PROCESS_SALE
-    JE  OPT_SALE
+    JE  MAIN_OPT_SALE
 
     CMP AL, KEY_DAILY_REPORT
-    JE  OPT_REPORT
+    JE  MAIN_OPT_REPORT
 
     CMP AL, KEY_EXIT
-    JE  OPT_EXIT
+    JE  MAIN_OPT_EXIT
 
     ; === BEGIN REMOVABLE TEST HOOK (Task 1.3) ===
     CMP AL, KEY_TEST_UPPER
-    JE  OPT_TEST_IO
+    JE  MAIN_OPT_TEST_IO
     CMP AL, KEY_TEST_LOWER
-    JE  OPT_TEST_IO
+    JE  MAIN_OPT_TEST_IO
     ; === END REMOVABLE TEST HOOK (Task 1.3) ===
 
     ; Invalid key pressed
@@ -94,44 +94,44 @@ MAIN_LOOP:
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
-OPT_ADD_ITEM:
+MAIN_OPT_ADD_ITEM:
     CALL MOD_ADD_ITEM
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
-OPT_VIEW_INV:
+MAIN_OPT_VIEW_INV:
     CALL MOD_VIEW_INVENTORY
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
-OPT_SEARCH_ITEM:
+MAIN_OPT_SEARCH_ITEM:
     CALL MOD_SEARCH_ITEM
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
-OPT_RESTOCK:
+MAIN_OPT_RESTOCK:
     CALL MOD_RESTOCK_ITEM
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
-OPT_SALE:
+MAIN_OPT_SALE:
     CALL MOD_PROCESS_SALE
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
-OPT_REPORT:
+MAIN_OPT_REPORT:
     CALL MOD_DAILY_REPORT
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
 ; === BEGIN REMOVABLE TEST DISPATCH (Task 1.3) ===
-OPT_TEST_IO:
+MAIN_OPT_TEST_IO:
     CALL TEST_IO_1_3
     CALL WAIT_KEY
     JMP MAIN_LOOP
 ; === END REMOVABLE TEST DISPATCH (Task 1.3) ===
 
-OPT_EXIT:
+MAIN_OPT_EXIT:
     LEA DX, MSG_EXIT_BYE
     CALL PRINT_STR
     MOV AX, DOS_EXIT_OK
@@ -229,21 +229,21 @@ READ_NUM PROC
     XOR CX, CX                  ; CL = has_digit flag (0/1), CH = error flag (0/1)
     MOV SI, DEC_BASE            ; SI = 10 (base-10 radix multiplier)
 
-RN_READ_LOOP:
+READ_NUM_LOOP:
     MOV AH, DOS_READ_CHAR_ECHO  ; Read one echoed char into AL (INT 21h / AH=01h)
     INT 21h
 
     CMP AL, ASCII_CR            ; Enter pressed (0Dh)?
-    JE  RN_END_INPUT            ; Yes -> finalize result
+    JE  READ_NUM_FINALIZE       ; Yes -> finalize result
 
     CMP CH, FLAG_FALSE          ; Already failed on an earlier char?
-    JNE RN_READ_LOOP            ; Yes -> keep draining input until Enter
+    JNE READ_NUM_LOOP           ; Yes -> keep draining input until Enter
 
     ; Reject any character outside '0'..'9' using unsigned comparisons
     CMP AL, ASCII_ZERO
-    JB  RN_MARK_ERR             ; AL < '0' (30h) -> invalid character
+    JB  READ_NUM_MARK_ERR       ; AL < '0' (30h) -> invalid character
     CMP AL, ASCII_NINE
-    JA  RN_MARK_ERR             ; AL > '9' (39h) -> invalid character
+    JA  READ_NUM_MARK_ERR       ; AL > '9' (39h) -> invalid character
 
     ; Convert ASCII digit ('0'..'9') to numeric value (0..9) in DI
     ; DI is untouched by MUL SI (which clobbers AX and DX)
@@ -255,37 +255,37 @@ RN_READ_LOOP:
     ; Step 1: AX = accumulator * 10 (16-bit unsigned MUL clobbers AX and DX)
     MOV AX, BX                  ; Load running total from safe register BX
     MUL SI                      ; DX:AX = AX * 10; sets CF=1 if DX != 0
-    JC  RN_MARK_ERR             ; Overflow check #1: product > 65535 (CF=1)
+    JC  READ_NUM_MARK_ERR       ; Overflow check #1: product > 65535 (CF=1)
     CMP DX, 0                   ; Overflow check #2: explicit high-word check
-    JNE RN_MARK_ERR             ; Product spilled into DX (> 65535)
+    JNE READ_NUM_MARK_ERR       ; Product spilled into DX (> 65535)
 
     ; Step 2: AX = (accumulator * 10) + digit
     ADD AX, DI                  ; Add current digit (0..9)
-    JC  RN_MARK_ERR             ; Overflow check #3: sum > 65535 (e.g., 65530+6)
+    JC  READ_NUM_MARK_ERR       ; Overflow check #3: sum > 65535 (e.g., 65530+6)
 
     MOV BX, AX                  ; Store safe updated total back in BX
-    JMP RN_READ_LOOP
+    JMP READ_NUM_LOOP
 
-RN_MARK_ERR:
+READ_NUM_MARK_ERR:
     MOV CH, FLAG_TRUE           ; Latch error; continue reading until ASCII_CR
-    JMP RN_READ_LOOP
+    JMP READ_NUM_LOOP
 
-RN_END_INPUT:
+READ_NUM_FINALIZE:
     CMP CH, FLAG_FALSE          ; Any invalid character or overflow detected?
-    JNE RN_FAIL
+    JNE READ_NUM_FAIL
     CMP CL, FLAG_FALSE          ; Empty input (Enter pressed with zero digits)?
-    JE  RN_FAIL
+    JE  READ_NUM_FAIL
 
     ; Valid number: return BX in AX with CF = 0
     MOV AX, BX
     CLC                         ; CF = 0 (success); POP/RET preserve CF
-    JMP RN_DONE
+    JMP READ_NUM_DONE
 
-RN_FAIL:
+READ_NUM_FAIL:
     XOR AX, AX                  ; AX = 0 on failure
     STC                         ; CF = 1 (error); POP/RET preserve CF
 
-RN_DONE:
+READ_NUM_DONE:
     POP DI
     POP SI
     POP DX
@@ -317,13 +317,13 @@ PRINT_NUM PROC
 
     ; Special case: AX == 0 must explicitly print '0'
     CMP AX, 0
-    JNE PN_DIV_LOOP
+    JNE PRINT_NUM_DIV_LOOP
     MOV DL, ASCII_ZERO          ; DL = '0' (30h)
     MOV AH, DOS_WRITE_CHAR      ; INT 21h / AH=02h prints DL
     INT 21h
-    JMP PN_DONE
+    JMP PRINT_NUM_DONE
 
-PN_DIV_LOOP:
+PRINT_NUM_DIV_LOOP:
     ; CRITICAL: Clear DX before EVERY 16-bit DIV instruction!
     ; 8086 16-bit DIV divides the 32-bit dividend DX:AX by BX.
     ; A stale non-zero DX from the previous remainder inflates DX:AX and
@@ -333,16 +333,16 @@ PN_DIV_LOOP:
     PUSH DX                     ; Push remainder (0..9) onto stack
     INC CX                      ; Track exact count of pushed digits (1..5)
     CMP AX, 0                   ; Any higher-order digits remaining?
-    JNE PN_DIV_LOOP
+    JNE PRINT_NUM_DIV_LOOP
 
-PN_PRINT_LOOP:
+PRINT_NUM_OUT_LOOP:
     POP DX                      ; Pop digits in MSB-first (reverse) order
     ADD DL, ASCII_ZERO          ; Convert 0..9 -> ASCII '0'..'9' (30h..39h)
     MOV AH, DOS_WRITE_CHAR      ; INT 21h / AH=02h prints DL
     INT 21h
-    LOOP PN_PRINT_LOOP          ; Decrement CX; repeat until CX == 0
+    LOOP PRINT_NUM_OUT_LOOP     ; Decrement CX; repeat until CX == 0
 
-PN_DONE:
+PRINT_NUM_DONE:
     POP DX
     POP CX
     POP BX
@@ -517,9 +517,9 @@ SALE_SET_FINAL:
     ; ---- Check revenue and units-sold totals before changing inventory ----
     MOV DX, TOTAL_REVENUE
     ADD DX, AX                      ; New revenue (current revenue + amount due)
-    JNC SALE_REV_OK
+    JNC SALE_REVENUE_OK
     JMP SALE_OVERFLOW
-SALE_REV_OK:
+SALE_REVENUE_OK:
     MOV BX, SALE_INDEX
     SHL BX, 1
     MOV DX, ITEM_SOLD[BX]
@@ -529,28 +529,7 @@ SALE_REV_OK:
 SALE_SOLD_OK:
 
     ; ---- Print the subtotal, discount, and amount due ---------------------
-    CALL PRINT_CRLF
-    LEA DX, LBL_SUBTOTAL
-    CALL PRINT_STR
-    MOV AX, SALE_SUBTOTAL
-    CALL PRINT_NUM
-
-    CMP SALE_DISCOUNT, 0
-    JE  SALE_PRINT_NODISC
-    LEA DX, LBL_DISCOUNT
-    CALL PRINT_STR
-    MOV AX, SALE_DISCOUNT
-    CALL PRINT_NUM
-    JMP SALE_PRINT_FINAL
-SALE_PRINT_NODISC:
-    LEA DX, LBL_NO_DISCOUNT
-    CALL PRINT_STR
-SALE_PRINT_FINAL:
-    LEA DX, LBL_FINAL_TOTAL
-    CALL PRINT_STR
-    MOV AX, SALE_FINAL_TOTAL
-    CALL PRINT_NUM
-    CALL PRINT_CRLF
+    CALL SALE_PRINT_SUMMARY
 
     ; ---- 3.2: Require enough cash to cover the amount due -----------------
     LEA DX, SALE_PROMPT_CASH
@@ -565,35 +544,8 @@ SALE_CASH_READ_OK:
     JMP SALE_CASH_SHORT
 SALE_CASH_OK:
 
-    ; ---- Update inventory after every check has passed --------------------
-    MOV SI, SALE_INDEX
-    MOV CX, SALE_QTY
-    MOV AL, ITEM_STOCK[SI]
-    SUB AL, CL                      ; New stock (previous stock - requested quantity)
-    MOV ITEM_STOCK[SI], AL
-
-    MOV BX, SI
-    SHL BX, 1
-    MOV AX, ITEM_SOLD[BX]
-    ADD AX, SALE_QTY
-    MOV ITEM_SOLD[BX], AX           ; New sold count (previous count + quantity)
-
-    MOV AX, TOTAL_REVENUE
-    ADD AX, SALE_FINAL_TOTAL
-    MOV TOTAL_REVENUE, AX           ; New revenue (previous revenue + amount due)
-
-    ; ---- Print the cash received and the change to return -----------------
-    LEA DX, SALE_LBL_CASH
-    CALL PRINT_STR
-    MOV AX, SALE_CASH
-    CALL PRINT_NUM
-
-    LEA DX, SALE_LBL_CHANGE
-    CALL PRINT_STR
-    MOV AX, SALE_CASH
-    SUB AX, SALE_FINAL_TOTAL        ; Change (cash received - amount due)
-    CALL PRINT_NUM
-    CALL PRINT_CRLF
+    ; ---- Commit inventory updates and print cash / change receipt ---------
+    CALL SALE_COMMIT_AND_RECEIPT
 
     LEA DX, MSG_SALE_OK
     JMP SALE_PRINT_MESSAGE
@@ -628,6 +580,106 @@ SALE_DONE:
     POP AX
     RET
 MOD_PROCESS_SALE ENDP
+
+; ----------------------------------------------------------------------------
+; SALE_PRINT_SUMMARY (Helper for MOD_PROCESS_SALE)
+; Purpose:   Displays the current checkout subtotal, applied flat discount
+;            (or zero discount), and final amount due.
+; Inputs:    Reads SALE_SUBTOTAL, SALE_DISCOUNT, SALE_FINAL_TOTAL from .DATA.
+; Outputs:   Formatted checkout summary printed to console.
+; Modified:  FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
+; ----------------------------------------------------------------------------
+SALE_PRINT_SUMMARY PROC
+    PUSH AX
+    PUSH DX
+
+    CALL PRINT_CRLF
+    LEA DX, LBL_SUBTOTAL
+    CALL PRINT_STR
+    MOV AX, SALE_SUBTOTAL
+    CALL PRINT_NUM
+
+    CMP SALE_DISCOUNT, 0
+    JE  SALE_SUMMARY_NO_DISC
+    LEA DX, LBL_DISCOUNT
+    CALL PRINT_STR
+    MOV AX, SALE_DISCOUNT
+    CALL PRINT_NUM
+    JMP SALE_SUMMARY_FINAL
+
+SALE_SUMMARY_NO_DISC:
+    LEA DX, LBL_NO_DISCOUNT
+    CALL PRINT_STR
+
+SALE_SUMMARY_FINAL:
+    LEA DX, LBL_FINAL_TOTAL
+    CALL PRINT_STR
+    MOV AX, SALE_FINAL_TOTAL
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+
+    POP DX
+    POP AX
+    RET
+SALE_PRINT_SUMMARY ENDP
+
+; ----------------------------------------------------------------------------
+; SALE_COMMIT_AND_RECEIPT (Helper for MOD_PROCESS_SALE)
+; Purpose:   Applies validated sale updates to ITEM_STOCK, ITEM_SOLD, and
+;            TOTAL_REVENUE, then prints cash tendered and change due.
+; Inputs:    Reads SALE_INDEX, SALE_QTY, SALE_FINAL_TOTAL, SALE_CASH from .DATA.
+; Outputs:   Updates ITEM_STOCK[SI], ITEM_SOLD[SI*2], and TOTAL_REVENUE;
+;            prints cash and change lines to console.
+; Modified:  ITEM_STOCK, ITEM_SOLD, TOTAL_REVENUE, FLAGS.
+; Preserved: AX, BX, CX, DX, SI, DI.
+; ----------------------------------------------------------------------------
+SALE_COMMIT_AND_RECEIPT PROC
+    PUSH AX
+    PUSH BX
+    PUSH CX
+    PUSH DX
+    PUSH SI
+
+    ; Deduct purchased quantity from 8-bit stock slot (offset = SI * 1)
+    MOV SI, SALE_INDEX
+    MOV CX, SALE_QTY
+    MOV AL, ITEM_STOCK[SI]
+    SUB AL, CL
+    MOV ITEM_STOCK[SI], AL
+
+    ; Increment 16-bit units-sold counter (offset = SI * 2)
+    MOV BX, SI
+    SHL BX, 1
+    MOV AX, ITEM_SOLD[BX]
+    ADD AX, SALE_QTY
+    MOV ITEM_SOLD[BX], AX
+
+    ; Accumulate 16-bit grand total daily revenue
+    MOV AX, TOTAL_REVENUE
+    ADD AX, SALE_FINAL_TOTAL
+    MOV TOTAL_REVENUE, AX
+
+    ; Print cash received and calculated change (cash - amount due)
+    LEA DX, SALE_LBL_CASH
+    CALL PRINT_STR
+    MOV AX, SALE_CASH
+    CALL PRINT_NUM
+
+    LEA DX, SALE_LBL_CHANGE
+    CALL PRINT_STR
+    MOV AX, SALE_CASH
+    SUB AX, SALE_FINAL_TOTAL
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+
+    POP SI
+    POP DX
+    POP CX
+    POP BX
+    POP AX
+    RET
+SALE_COMMIT_AND_RECEIPT ENDP
 
 ; ----------------------------------------------------------------------------
 ; [6] MOD_DAILY_REPORT / DAILY_REPORT (Task 3.3: View Daily Sales Summary)
@@ -830,34 +882,34 @@ RPT_PRINT_NAME_COL PROC
     MOV CX, MAX_NAME_LEN        ; Read at most 19 printable characters
     XOR DX, DX                  ; DH = printed character count (0..19)
 
-RPT_NC_LOOP:
+RPT_NAME_CHAR_LOOP:
     MOV AL, [DI]
     CMP AL, ASCII_DOLLAR        ; Stop at '$' terminator
-    JE  RPT_NC_PAD
+    JE  RPT_NAME_PAD_INIT
     CMP AL, ASCII_NUL           ; Defensive stop at NUL byte
-    JE  RPT_NC_PAD
+    JE  RPT_NAME_PAD_INIT
     MOV DL, AL
     MOV AH, DOS_WRITE_CHAR
     INT 21h
     INC DI
     INC DH
-    LOOP RPT_NC_LOOP
+    LOOP RPT_NAME_CHAR_LOOP
 
-RPT_NC_PAD:
+RPT_NAME_PAD_INIT:
     MOV AL, NAME_STRIDE         ; Compute remaining padding = 20 - DH (1..20)
     SUB AL, DH
     XOR CX, CX
     MOV CL, AL
     CMP CX, 0
-    JE  RPT_NC_DONE
+    JE  RPT_NAME_DONE
 
-RPT_NC_SPACE_LOOP:
+RPT_NAME_PAD_LOOP:
     MOV DL, ASCII_SPACE
     MOV AH, DOS_WRITE_CHAR
     INT 21h
-    LOOP RPT_NC_SPACE_LOOP
+    LOOP RPT_NAME_PAD_LOOP
 
-RPT_NC_DONE:
+RPT_NAME_DONE:
     POP DI
     POP DX
     POP CX
@@ -914,24 +966,24 @@ TEST_IO_1_3 PROC
     CALL PRINT_CRLF
 
     ; --- Part B: Interactive READ_NUM -> PRINT_NUM loop ---
-TIO_LOOP:
+TEST_IO_LOOP:
     LEA DX, TEST_PROMPT_NUM
     CALL PRINT_STR
 
     CALL READ_NUM               ; AX = parsed value, CF = 0 (ok) / 1 (error)
-    JC  TIO_BAD_INPUT
+    JC  TEST_IO_BAD_INPUT
 
     LEA DX, TEST_OK_LBL
     CALL PRINT_STR
     CALL PRINT_NUM              ; Print AX returned by READ_NUM
     CALL PRINT_CRLF
-    JMP TIO_ASK_AGAIN
+    JMP TEST_IO_ASK_AGAIN
 
-TIO_BAD_INPUT:
+TEST_IO_BAD_INPUT:
     LEA DX, ERR_INVALID_NUM     ; Shared error string from data_defs.inc
     CALL PRINT_STR
 
-TIO_ASK_AGAIN:
+TEST_IO_ASK_AGAIN:
     LEA DX, TEST_AGAIN_PROMPT
     CALL PRINT_STR
 
@@ -940,9 +992,9 @@ TIO_ASK_AGAIN:
     CALL PRINT_CRLF
 
     CMP AL, KEY_YES_LOWER
-    JE  TIO_LOOP
+    JE  TEST_IO_LOOP
     CMP AL, KEY_YES_UPPER
-    JE  TIO_LOOP
+    JE  TEST_IO_LOOP
 
     POP DX
     POP AX
