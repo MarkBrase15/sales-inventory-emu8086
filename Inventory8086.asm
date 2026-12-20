@@ -400,6 +400,13 @@ RS_READ_LOOP:
     MOV AH, 08h                 ; Read one char, no echo -> AL
     INT 21h
 
+    CMP AL, 0                   ; Extended key (arrows/Fn)? Discard 2nd byte
+    JNE RS_CHECK_CR
+    MOV AH, 08h
+    INT 21h
+    JMP RS_READ_LOOP
+
+RS_CHECK_CR:
     CMP AL, ASCII_CR            ; Enter ends input
     JE  RS_END
 
