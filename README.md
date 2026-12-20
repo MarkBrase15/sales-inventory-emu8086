@@ -9,7 +9,7 @@ A 16-bit console-based **Sales & Inventory Management System** written in **Inte
 | Option | Module | Status | Description |
 | :---: | :--- | :---: | :--- |
 | `[1]` | **Add New Product** (`ADD_PRODUCT`) | Implemented | Register up to 10 products with validated unique code (`100–9999`), name (max 19 chars), unit price (`10–5000`), and initial stock (`1–100`). |
-| `[2]` | **View Inventory & Stock Alerts** (`MOD_VIEW_INVENTORY`) | Stub (TODO) | Display all registered products with automatic `[LOW STOCK]` (`<= 5`) and `[OUT OF STOCK]` status tags. |
+| `[2]` | **View Inventory & Stock Alerts** (`VIEW_INVENTORY`) | Implemented | Display all registered products in aligned columns with automatic `[LOW STOCK]` (`<= 5`) status tags. |
 | `[3]` | **Search Product by Code** (`MOD_SEARCH_ITEM`) | Stub (TODO) | Look up any product by its code and inspect price, stock, and units sold. |
 | `[4]` | **Restock Product / Update Price** (`RESTOCK_ITEM`) | Implemented | Add stock to an existing product with an 8-bit unsigned ceiling guard (`MAX_STOCK_CAP = 255`) or update unit price (`10–5000`). |
 | `[5]` | **Process Sale / Checkout** (`MOD_PROCESS_SALE`) | Implemented | Deduct purchased quantity, apply a flat `-100` discount when subtotal `>= 1000`, verify cash & print change, update `ITEM_SOLD`, and accumulate `TOTAL_REVENUE`. |
@@ -20,7 +20,7 @@ A 16-bit console-based **Sales & Inventory Management System** written in **Inte
 
 ## Project Files
 
-- **`Inventory8086.asm`** — Master assembly source file containing `.MODEL SMALL`, `.DATA` include, main menu dispatch loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), shared utilities (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), implemented feature modules (`ADD_PRODUCT`, `RESTOCK_ITEM`, `MOD_PROCESS_SALE`, `DAILY_REPORT`, `RPT_PRINT_NAME_COL`), remaining stubs (`MOD_VIEW_INVENTORY`, `MOD_SEARCH_ITEM`), and the removable Task 1.3 I/O test driver (`TEST_IO_1_3`).
+- **`Inventory8086.asm`** — Master assembly source file containing `.MODEL SMALL`, `.DATA` include, main menu dispatch loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), shared utilities (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), implemented feature modules (`ADD_PRODUCT`, `VIEW_INVENTORY`, `RESTOCK_ITEM`, `MOD_PROCESS_SALE`, `DAILY_REPORT`, `RPT_PRINT_NAME_COL`), remaining stub (`MOD_SEARCH_ITEM`), and the removable Task 1.3 I/O test driver (`TEST_IO_1_3`).
 - **`data_defs.inc`** — Shared `.DATA` segment with symbolic `EQU` constants, parallel inventory arrays (`ITEM_CODES`, `ITEM_NAMES`, `ITEM_PRICE`, `ITEM_STOCK`, `ITEM_SOLD`, `TOTAL_REVENUE`, `ITEM_COUNT`), DOS input buffers, scratch variables, and `$`-terminated strings.
 - **`CALLING_CONVENTIONS.md`** — Team engineering spec covering register roles, shared helper contracts (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), array offset formulas (`i*1`, `i*2`, `i*20`), strict LIFO `PUSH`/`POP` rules, and unsigned conditional jump pairs.
 - **`Inventory8086.txt`** — Plain-text starter overview and task plan.

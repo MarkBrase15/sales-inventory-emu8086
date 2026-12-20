@@ -45,8 +45,7 @@ RES_MSG_UNITS       DB ' units.', 0Dh, 0Ah, '$'
 RES_MSG_PRICE_OK    DB 0Dh, 0Ah, '[OK] Unit price updated.', 0Dh, 0Ah, '$'
 
 
-; === Task 2.3: View Inventory data ===
-
+; Task 2.3: View Inventory data
 VIEW_HDR DB 0Dh, 0Ah
          DB '============================================================', 0Dh, 0Ah
          DB '              CURRENT INVENTORY & STOCK STATUS', 0Dh, 0Ah
@@ -64,8 +63,6 @@ VIEW_FOOTER DB 0Dh, 0Ah
             DB '============================================================', 0Dh, 0Ah, '$'
 
 VIEW_SPACE DB '  $'
-
-VIEW_LOW_STOCK EQU 5
 
 ; ============================================================================
 ; CODE SEGMENT
@@ -676,27 +673,21 @@ ADD_DONE:
 ADD_PRODUCT ENDP
 
 ; [2] View Inventory & Low-Stock Alerts (stock <= LOW_STOCK_THRESHOLD)
-
-; ============================================================
-; FEATURE 4: VIEW INVENTORY & LOW-STOCK ALERTS
-; Task 2.3
-;
-; Displays:
-;   Product Code
-;   Product Name
-;   Unit Price
-;   Remaining Stock
-;   [LOW STOCK] when stock <= 5
-;
-; Register usage:
-;   SI = Product index (0-9)
-;   BX = Word-array byte offset (index * 2)
-;   DI = Product name address
-;   AX = Numeric values for printing
-; ============================================================
-
 MOD_VIEW_INVENTORY PROC
+    CALL VIEW_INVENTORY
+    RET
+MOD_VIEW_INVENTORY ENDP
 
+; FEATURE 4: VIEW INVENTORY & LOW-STOCK ALERTS (Task 2.3)
+; Displays Product Code, Name (20-col padded), Unit Price, Remaining Stock,
+; and [LOW STOCK] when stock <= LOW_STOCK_THRESHOLD (5).
+; Register usage:
+;   SI = Product index (0..9)
+;   BX = Word-array byte offset (index * 2)
+;   DI = Product name address (ITEM_NAMES + index * 20)
+;   AX = Numeric values for printing
+; Preserves: AX, BX, CX, DX, SI, DI
+VIEW_INVENTORY PROC
     PUSH AX
     PUSH BX
     PUSH CX
@@ -708,9 +699,6 @@ MOD_VIEW_INVENTORY PROC
     LEA DX, VIEW_HDR
     CALL PRINT_STR
 
-    LEA DX, VIEW_COL_HDR
-    CALL PRINT_STR
-
     ; Check if inventory is empty
     CMP ITEM_COUNT, 0
     JNE VIEW_START
@@ -720,63 +708,47 @@ MOD_VIEW_INVENTORY PROC
     JMP VIEW_FINISH
 
 VIEW_START:
+    LEA DX, VIEW_COL_HDR
+    CALL PRINT_STR
 
     XOR SI, SI                  ; SI = product index
 
 VIEW_LOOP:
-
     ; Stop when SI reaches ITEM_COUNT
-    CMP SI, 0
-    ; SI is the current product index
     MOV AX, SI
     CMP AL, ITEM_COUNT
-    JB VIEW_PROCESS
+    JB  VIEW_PROCESS
     JMP VIEW_FINISH
 
 VIEW_PROCESS:
-
     ; BX = SI * 2 (word-array offset)
     MOV BX, SI
     SHL BX, 1
 
-    ; --------------------------------
     ; Display Product Code
-    ; --------------------------------
     MOV AX, ITEM_CODES[BX]
     CALL PRINT_NUM
 
     LEA DX, VIEW_SPACE
     CALL PRINT_STR
 
-    ; --------------------------------
-    ; Display Product Name
-    ; DI = ITEM_NAMES + (SI * 20)
-    ; --------------------------------
+    ; Display Product Name: DI = ITEM_NAMES + (SI * 20), padded to 20 columns
     MOV AX, SI
     MOV CX, NAME_STRIDE
     MUL CX
 
     LEA DI, ITEM_NAMES
     ADD DI, AX
+    CALL RPT_PRINT_NAME_COL
 
-    MOV DX, DI
-    CALL PRINT_STR
-
-    LEA DX, VIEW_SPACE
-    CALL PRINT_STR
-
-    ; --------------------------------
     ; Display Unit Price
-    ; --------------------------------
     MOV AX, ITEM_PRICE[BX]
     CALL PRINT_NUM
 
     LEA DX, VIEW_SPACE
     CALL PRINT_STR
 
-    ; --------------------------------
     ; Display Remaining Stock
-    ; --------------------------------
     XOR AX, AX
     MOV AL, ITEM_STOCK[SI]
     CALL PRINT_NUM
@@ -784,14 +756,12 @@ VIEW_PROCESS:
     LEA DX, VIEW_SPACE
     CALL PRINT_STR
 
-    ; --------------------------------
-    ; Low-stock check: Stock <= 5
-    ; --------------------------------
+    ; Low-stock check: Stock <= LOW_STOCK_THRESHOLD (unsigned)
     XOR AX, AX
     MOV AL, ITEM_STOCK[SI]
 
-    CMP AL, VIEW_LOW_STOCK
-    JA VIEW_NORMAL_STOCK
+    CMP AL, LOW_STOCK_THRESHOLD
+    JA  VIEW_NORMAL_STOCK
 
     ; Display LOW STOCK warning
     LEA DX, VIEW_LOW_MSG
@@ -799,19 +769,16 @@ VIEW_PROCESS:
     JMP VIEW_NEXT_ROW
 
 VIEW_NORMAL_STOCK:
-
     LEA DX, VIEW_OK_MSG
     CALL PRINT_STR
 
 VIEW_NEXT_ROW:
-
     CALL PRINT_CRLF
 
     INC SI
     JMP VIEW_LOOP
 
 VIEW_FINISH:
-
     LEA DX, VIEW_FOOTER
     CALL PRINT_STR
 
@@ -821,10 +788,8 @@ VIEW_FINISH:
     POP CX
     POP BX
     POP AX
-
     RET
-
-MOD_VIEW_INVENTORY ENDP
+VIEW_INVENTORY ENDP
 
 ; [3] Search Product by Code (Uses READ_NUM + FIND_ITEM)
 MOD_SEARCH_ITEM PROC

@@ -1,7 +1,7 @@
 PROJECT:  16-Bit Sales & Inventory Management System (Inventory8086)
 TARGET:   Intel 8086 / emu8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
 TEAM:     4-Person CS Student Team
-STATUS:   Tasks 1.1-1.4, 2.1, 2.2, 3.1-3.3 Complete (2.3 & Search Pending)
+STATUS:   Tasks 1.1-1.4, 2.1-2.3, 3.1-3.3 Complete (Search Pending)
 
 1. PROJECT OVERVIEW
 Inventory8086 is a console-based 16-bit x86 Assembly application built
@@ -47,7 +47,7 @@ Business Rules & Constants:
     data_defs.inc, MAIN menu loop & exit, READ_NUM, PRINT_NUM,
     READ_STR, FIND_ITEM
 - [DONE] [1] MOD_ADD_ITEM / ADD_PRODUCT (Task 2.1)
-- [TODO] [2] MOD_VIEW_INVENTORY / VIEW_INVENTORY (Task 2.3)
+- [DONE] [2] MOD_VIEW_INVENTORY / VIEW_INVENTORY (Task 2.3)
 - [TODO] [3] MOD_SEARCH_ITEM
 - [DONE] [4] MOD_RESTOCK_ITEM / RESTOCK_ITEM (Task 2.2)
 - [DONE] [5] MOD_PROCESS_SALE (Tasks 3.1 & 3.2)
