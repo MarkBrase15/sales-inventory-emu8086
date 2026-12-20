@@ -1,78 +1,21 @@
-; ============================================================================
 ; FILE:        Inventory8086.asm
 ; PROJECT:     16-Bit Sales & Inventory Management System (emu8086)
 ; TARGET:      Intel 8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
-; DESCRIPTION: Beginning/starter master file with .DATA include, main menu
-;              loop, and modular procedure stubs for the 4-person CS team.
-; ============================================================================
-; HOW TO RUN IN emu8086:
-;   1. Keep Inventory8086.asm and data_defs.inc in the same folder.
-;   2. Open Inventory8086.asm in emu8086.
-;   3. Click "emulate" -> "run" to test the menu shell right away.
-;   4. Replace each stub procedure (or INCLUDE teammate .inc files) as tasks
-;      are completed, following CALLING_CONVENTIONS.md.
-; ============================================================================
+; DESCRIPTION: Master release source file with shared .DATA include, main
+;              menu loop, console & I/O utilities, and all 6 feature modules.
 
 .MODEL SMALL
 .STACK 100h
 
-; ============================================================================
 ; DATA SEGMENT
-; ============================================================================
 .DATA
     INCLUDE 'data_defs.inc'
-    
-    ; Temporary notice used only while feature modules are still stubs
-MSG_STUB_NOTICE     DB 0Dh, 0Ah, '[TODO] This module is not implemented yet.', 0Dh, 0Ah, '$'
 
-    ; === BEGIN REMOVABLE TEST DATA (Task 1.3) ===
-TEST_HDR            DB 0Dh, 0Ah, '--- TASK 1.3 TEST DRIVER (READ_NUM / PRINT_NUM) ---', 0Dh, 0Ah, '$'
-TEST_DIRECT_LBL     DB 'Direct PRINT_NUM (0 9 10 100 12345 65535): $'
-TEST_PROMPT_NUM     DB 0Dh, 0Ah, 'Enter unsigned integer (0-65535): $'
-TEST_OK_LBL         DB 0Dh, 0Ah, 'Parsed value (CF=0): $'
-TEST_AGAIN_PROMPT   DB 0Dh, 0Ah, 'Test another input? (y/n): $'
-TEST_SPACE          DB ' $'
-    ; === END REMOVABLE TEST DATA (Task 1.3) ===
-
-; === Task 2.2 module data (RES_ prefix) ===
-RES_LBL_ITEM        DB 0Dh, 0Ah, 'Item: $'
-RES_LBL_STOCK       DB ' | Current Stock: $'
-RES_LBL_PRICE       DB ' | Price: $'
-RES_PROMPT_CHOICE   DB 0Dh, 0Ah, '[1] Add Stock  [2] Update Price. Choice: $'
-RES_PROMPT_NEWPRICE DB 0Dh, 0Ah, 'Enter New Unit Price (10-5000): $'
-RES_MSG_STOCK_OK    DB 0Dh, 0Ah, '[OK] Stock updated. New Stock: $'
-RES_MSG_UNITS       DB ' units.', 0Dh, 0Ah, '$'
-RES_MSG_PRICE_OK    DB 0Dh, 0Ah, '[OK] Unit price updated.', 0Dh, 0Ah, '$'
-
-
-; Task 2.3: View Inventory data
-VIEW_HDR DB 0Dh, 0Ah
-         DB '============================================================', 0Dh, 0Ah
-         DB '              CURRENT INVENTORY & STOCK STATUS', 0Dh, 0Ah
-         DB '============================================================', 0Dh, 0Ah, '$'
-
-VIEW_COL_HDR DB 'CODE   ITEM NAME            PRICE    STOCK    STATUS', 0Dh, 0Ah
-             DB '------------------------------------------------------------', 0Dh, 0Ah, '$'
-
-VIEW_LOW_MSG DB ' [LOW STOCK]$'
-VIEW_OK_MSG  DB ' OK$'
-
-VIEW_NO_ITEMS DB 0Dh, 0Ah, '[INFO] No products in inventory.', 0Dh, 0Ah, '$'
-
-VIEW_FOOTER DB 0Dh, 0Ah
-            DB '============================================================', 0Dh, 0Ah, '$'
-
-VIEW_SPACE DB '  $'
-
-; ============================================================================
 ; CODE SEGMENT
-; ============================================================================
 .CODE
 
-; ----------------------------------------------------------------------------
 ; MAIN ENTRY POINT
 ; Initializes DS (and ES) to @DATA, then runs the interactive menu loop.
-; ----------------------------------------------------------------------------
 MAIN PROC
     MOV AX, @DATA
     MOV DS, AX
@@ -113,13 +56,6 @@ MAIN_LOOP:
     CMP AL, '0'
     JE  OPT_EXIT
 
-    ; === BEGIN REMOVABLE TEST HOOK (Task 1.3) ===
-    CMP AL, 'T'
-    JE  OPT_TEST_IO
-    CMP AL, 't'
-    JE  OPT_TEST_IO
-    ; === END REMOVABLE TEST HOOK (Task 1.3) ===
-
     ; Invalid key pressed
     LEA DX, ERR_INVALID_CHOICE
     CALL PRINT_STR
@@ -156,13 +92,6 @@ OPT_REPORT:
     CALL WAIT_KEY
     JMP MAIN_LOOP
 
-; === BEGIN REMOVABLE TEST DISPATCH (Task 1.3) ===
-OPT_TEST_IO:
-    CALL TEST_IO_1_3
-    CALL WAIT_KEY
-    JMP MAIN_LOOP
-; === END REMOVABLE TEST DISPATCH (Task 1.3) ===
-
 OPT_EXIT:
     LEA DX, MSG_EXIT_BYE
     CALL PRINT_STR
@@ -171,16 +100,12 @@ OPT_EXIT:
 MAIN ENDP
 
 
-; ============================================================================
 ; BASIC CONSOLE HELPERS (WORKING OUT OF THE BOX)
-; ============================================================================
 
-; ----------------------------------------------------------------------------
 ; PRINT_STR
 ; Input:     DX = offset of '$'-terminated string in DS
 ; Output:    Prints string to console
 ; Preserves: AX, BX, CX, DX, SI, DI
-; ----------------------------------------------------------------------------
 PRINT_STR PROC
     PUSH AX
     MOV AH, 09h
@@ -189,12 +114,10 @@ PRINT_STR PROC
     RET
 PRINT_STR ENDP
 
-; ----------------------------------------------------------------------------
 ; PRINT_CRLF
 ; Input:     None
 ; Output:    Prints carriage return + line feed (0Dh, 0Ah)
 ; Preserves: AX, BX, CX, DX, SI, DI
-; ----------------------------------------------------------------------------
 PRINT_CRLF PROC
     PUSH AX
     PUSH DX
@@ -206,12 +129,10 @@ PRINT_CRLF PROC
     RET
 PRINT_CRLF ENDP
 
-; ----------------------------------------------------------------------------
 ; WAIT_KEY
 ; Input:     None
 ; Output:    Prompts "Press any key to continue..." and waits for 1 keypress
 ; Preserves: AX, BX, CX, DX, SI, DI
-; ----------------------------------------------------------------------------
 WAIT_KEY PROC
     PUSH AX
     PUSH DX
@@ -227,12 +148,9 @@ WAIT_KEY PROC
 WAIT_KEY ENDP
 
 
-; ============================================================================
 ; SHARED UTILITY SUBROUTINES (STUBS - TO BE IMPLEMENTED NEXT)
 ; Follow the exact input/output contracts in CALLING_CONVENTIONS.md.
-; ============================================================================
 
-; ----------------------------------------------------------------------------
 ; READ_NUM (Task 1.3: Multi-Digit Unsigned Input)
 ; Purpose:   Reads an unsigned decimal integer (0..65535) from the console
 ;            one character at a time via DOS INT 21h / AH=01h, terminating
@@ -249,7 +167,6 @@ WAIT_KEY ENDP
 ;              corrupt the next prompt, then returns AX = 0 with CF = 1.
 ;            - Does not emit a trailing LF; caller prints CRLF or a
 ;              CRLF-prefixed message (such as ERR_INVALID_NUM).
-; ----------------------------------------------------------------------------
 READ_NUM PROC
     PUSH BX
     PUSH CX
@@ -326,7 +243,6 @@ RN_DONE:
     RET
 READ_NUM ENDP
 
-; ----------------------------------------------------------------------------
 ; PRINT_NUM (Task 1.3: Multi-Digit Unsigned Output)
 ; Purpose:   Prints a 16-bit unsigned integer (0..65535) in decimal without
 ;            leading zeros using DOS INT 21h / AH=02h.
@@ -337,7 +253,6 @@ READ_NUM ENDP
 ; Notes:     Uses repeated DIV by DEC_BASE (10), pushing remainders onto the
 ;            stack and popping CX digits in reverse order. Stack is strictly
 ;            balanced on all exit paths.
-; ----------------------------------------------------------------------------
 PRINT_NUM PROC
     PUSH AX
     PUSH BX
@@ -382,7 +297,57 @@ PN_DONE:
     RET
 PRINT_NUM ENDP
 
-; ----------------------------------------------------------------------------
+; PRINT_NUM_COL
+; Purpose:   Prints unsigned 16-bit AX left-aligned in a fixed-width column
+;            of CX characters by appending trailing spaces.
+; Inputs:    AX = unsigned 16-bit integer (0..65535), CX = column width.
+; Outputs:   Decimal digits + padding spaces written to console.
+; Modified:  FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
+PRINT_NUM_COL PROC
+    PUSH AX
+    PUSH BX
+    PUSH CX
+    PUSH DX
+
+    CALL PRINT_NUM              ; Print decimal digits of AX
+
+    ; Determine decimal digit count (1..5) using unsigned thresholds
+    MOV BX, 1
+    CMP AX, 10
+    JB  PNC_PAD_CALC
+    INC BX
+    CMP AX, 100
+    JB  PNC_PAD_CALC
+    INC BX
+    CMP AX, 1000
+    JB  PNC_PAD_CALC
+    INC BX
+    CMP AX, 10000
+    JB  PNC_PAD_CALC
+    INC BX
+
+PNC_PAD_CALC:
+    CMP CX, BX                  ; Guarantee at least 1 space separator
+    JA  PNC_DO_PAD
+    MOV CX, 1
+    JMP PNC_SPACE_LOOP
+PNC_DO_PAD:
+    SUB CX, BX                  ; CX = trailing spaces needed to fill column
+
+PNC_SPACE_LOOP:
+    MOV DL, ASCII_SPACE
+    MOV AH, DOS_WRITE_CHAR
+    INT 21h
+    LOOP PNC_SPACE_LOOP
+
+    POP DX
+    POP CX
+    POP BX
+    POP AX
+    RET
+PRINT_NUM_COL ENDP
+
 ; READ_STR (Task 1.4: Bounded String Input)
 ; Input:     DI = destination 20-byte slot in ITEM_NAMES
 ;            CX = max characters (MAX_NAME_LEN = 19)
@@ -393,7 +358,6 @@ PRINT_NUM ENDP
 ;            echoed. Extra characters past the limit are ignored (no overflow),
 ;            Backspace is supported, and '$' is rejected because it would end
 ;            the string early for AH=09h.
-; ----------------------------------------------------------------------------
 READ_STR PROC
     PUSH BX
     PUSH CX
@@ -475,14 +439,12 @@ RS_END:
     RET
 READ_STR ENDP
 
-; ----------------------------------------------------------------------------
 ; FIND_ITEM (Task 1.4)
 ; Input:     AX = product code to search (100..9999)
 ; Output:    SI = matching index (0..9) and CF = 0 if found
 ;            SI = ITEM_NOT_FOUND (0FFFFh) and CF = 1 if not found
 ; Preserves: AX, BX, CX, DX, DI
 ; Offset:    BX = i * 2 (ITEM_CODES is a DW array); SI = BX / 2 when found.
-; ----------------------------------------------------------------------------
 FIND_ITEM PROC
     PUSH BX
     PUSH CX
@@ -516,10 +478,8 @@ FI_DONE:
 FIND_ITEM ENDP
 
 
-; ============================================================================
 ; FEATURE MODULE STUBS (TEAM MODULES 1 - 6)
 ; Each teammate implements their assigned procedure(s) and merges cleanly.
-; ============================================================================
 
 ; [1] Add New Product
 MOD_ADD_ITEM PROC
@@ -527,7 +487,6 @@ MOD_ADD_ITEM PROC
     RET
 MOD_ADD_ITEM ENDP
 
-; ----------------------------------------------------------------------------
 ; ADD_PRODUCT (Task 2.1)
 ; Checks, in order: ITEM_COUNT < MAX_ITEMS, code 100-9999, code unique,
 ; name not empty (max 19 chars), price MIN_PRICE..MAX_PRICE, stock 1-100.
@@ -535,7 +494,6 @@ MOD_ADD_ITEM ENDP
 ; The new product goes into slot i = ITEM_COUNT.
 ; Name slot: DI = OFFSET ITEM_NAMES + (i * NAME_STRIDE)
 ; Word arrays: BX = i * 2 | Byte array: SI = i
-; ----------------------------------------------------------------------------
 ADD_PRODUCT PROC
     PUSH AX
     PUSH BX
@@ -551,7 +509,7 @@ ADD_PRODUCT PROC
     JMP ADD_PRINT_MSG
 
 ADD_HAS_ROOM:
-    ; ---- Code: numeric, range, unique ----
+    ; Code: numeric, range, unique
     LEA DX, PROMPT_CODE
     CALL PRINT_STR
     CALL READ_NUM
@@ -572,7 +530,7 @@ ADD_CODE_RANGE_OK:
     JMP ADD_DUP_CODE
 ADD_CODE_UNIQUE:
 
-    ; ---- Name: DI = ITEM_NAMES + ITEM_COUNT * NAME_STRIDE ----
+    ; Name: DI = ITEM_NAMES + ITEM_COUNT * NAME_STRIDE
     XOR AX, AX
     MOV AL, ITEM_COUNT
     MOV CX, NAME_STRIDE
@@ -589,7 +547,7 @@ ADD_CODE_UNIQUE:
     JMP ADD_EMPTY_NAME
 ADD_NAME_OK:
 
-    ; ---- Price ----
+    ; Price
     LEA DX, PROMPT_PRICE
     CALL PRINT_STR
     CALL READ_NUM
@@ -606,7 +564,7 @@ ADD_PRICE_MIN_OK:
 ADD_PRICE_RANGE_OK:
     MOV TMP_PRICE, AX
 
-    ; ---- Initial stock ----
+    ; Initial stock
     LEA DX, PROMPT_INIT_STOCK
     CALL PRINT_STR
     CALL READ_NUM
@@ -623,7 +581,7 @@ ADD_STOCK_MIN_OK:
 ADD_STOCK_RANGE_OK:
     MOV TMP_VAL, AX
 
-    ; ---- Commit ----
+    ; Commit
     XOR BX, BX
     MOV BL, ITEM_COUNT
     MOV SI, BX                  ; SI = i
@@ -725,12 +683,10 @@ VIEW_PROCESS:
     MOV BX, SI
     SHL BX, 1
 
-    ; Display Product Code
+    ; Display Product Code (7-char column)
     MOV AX, ITEM_CODES[BX]
-    CALL PRINT_NUM
-
-    LEA DX, VIEW_SPACE
-    CALL PRINT_STR
+    MOV CX, 7
+    CALL PRINT_NUM_COL
 
     ; Display Product Name: DI = ITEM_NAMES + (SI * 20), padded to 20 columns
     MOV AX, SI
@@ -741,20 +697,16 @@ VIEW_PROCESS:
     ADD DI, AX
     CALL RPT_PRINT_NAME_COL
 
-    ; Display Unit Price
+    ; Display Unit Price (9-char column)
     MOV AX, ITEM_PRICE[BX]
-    CALL PRINT_NUM
+    MOV CX, 9
+    CALL PRINT_NUM_COL
 
-    LEA DX, VIEW_SPACE
-    CALL PRINT_STR
-
-    ; Display Remaining Stock
+    ; Display Remaining Stock (9-char column)
     XOR AX, AX
     MOV AL, ITEM_STOCK[SI]
-    CALL PRINT_NUM
-
-    LEA DX, VIEW_SPACE
-    CALL PRINT_STR
+    MOV CX, 9
+    CALL PRINT_NUM_COL
 
     ; Low-stock check: Stock <= LOW_STOCK_THRESHOLD (unsigned)
     XOR AX, AX
@@ -793,14 +745,119 @@ VIEW_INVENTORY ENDP
 
 ; [3] Search Product by Code (Uses READ_NUM + FIND_ITEM)
 MOD_SEARCH_ITEM PROC
-    PUSH AX
-    PUSH DX
-    LEA DX, MSG_STUB_NOTICE
-    CALL PRINT_STR
-    POP DX
-    POP AX
+    CALL SEARCH_ITEM
     RET
 MOD_SEARCH_ITEM ENDP
+
+; SEARCH_ITEM: Looks up a product by code and displays its code, name,
+; unit price, stock (with [OUT OF STOCK] / [LOW STOCK] / [OK] tag), and sold.
+; Register usage:
+;   SI = Logical product index (0..9) returned by FIND_ITEM
+;   BX = Word-array byte offset (SI * 2)
+;   DI = Product name slot (OFFSET ITEM_NAMES + SI * NAME_STRIDE)
+; Preserves: AX, BX, CX, DX, SI, DI
+SEARCH_ITEM PROC
+    PUSH AX
+    PUSH BX
+    PUSH CX
+    PUSH DX
+    PUSH SI
+    PUSH DI
+
+    CMP ITEM_COUNT, 0
+    JNE SRCH_ASK_CODE
+    LEA DX, ERR_INV_EMPTY
+    JMP SRCH_PRINT_MSG
+
+SRCH_ASK_CODE:
+    LEA DX, PROMPT_CODE
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC SRCH_CODE_OK
+    JMP SRCH_BAD_NUM
+SRCH_CODE_OK:
+    CALL FIND_ITEM              ; SI = logical index (0..9), CF = 1 if not found
+    JNC SRCH_FOUND
+    JMP SRCH_NOT_FOUND
+
+SRCH_FOUND:
+    ; Word-array byte offset: BX = SI * 2
+    MOV BX, SI
+    SHL BX, 1
+
+    LEA DX, LBL_ITEM_FOUND
+    CALL PRINT_STR
+
+    ; Product Code
+    LEA DX, LBL_CODE
+    CALL PRINT_STR
+    MOV AX, ITEM_CODES[BX]
+    CALL PRINT_NUM
+
+    ; Product Name: DI = OFFSET ITEM_NAMES + (SI * NAME_STRIDE)
+    LEA DX, LBL_NAME
+    CALL PRINT_STR
+    MOV AX, SI
+    MOV CX, NAME_STRIDE
+    MUL CX                      ; DX:AX = i * 20 (DX = 0)
+    LEA DI, ITEM_NAMES
+    ADD DI, AX
+    MOV DX, DI
+    CALL PRINT_STR
+
+    ; Unit Price
+    LEA DX, LBL_PRICE
+    CALL PRINT_STR
+    MOV AX, ITEM_PRICE[BX]
+    CALL PRINT_NUM
+
+    ; Stock count + status tag (unsigned comparisons)
+    LEA DX, LBL_STOCK
+    CALL PRINT_STR
+    XOR AX, AX
+    MOV AL, ITEM_STOCK[SI]
+    CALL PRINT_NUM
+
+    CMP AL, 0
+    JE  SRCH_STOCK_OUT
+    CMP AL, LOW_STOCK_THRESHOLD
+    JBE SRCH_STOCK_LOW
+    LEA DX, LBL_STOCK_OK
+    JMP SRCH_PRINT_STATUS
+SRCH_STOCK_OUT:
+    LEA DX, LBL_OUT_OF_STOCK
+    JMP SRCH_PRINT_STATUS
+SRCH_STOCK_LOW:
+    LEA DX, LBL_LOW_STOCK
+SRCH_PRINT_STATUS:
+    CALL PRINT_STR
+
+    ; Units Sold
+    LEA DX, LBL_SOLD
+    CALL PRINT_STR
+    MOV AX, ITEM_SOLD[BX]
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+    JMP SRCH_DONE
+
+SRCH_BAD_NUM:
+    LEA DX, ERR_INVALID_NUM
+    JMP SRCH_PRINT_MSG
+SRCH_NOT_FOUND:
+    LEA DX, ERR_NOT_FOUND
+
+SRCH_PRINT_MSG:
+    CALL PRINT_STR
+
+SRCH_DONE:
+    POP DI
+    POP SI
+    POP DX
+    POP CX
+    POP BX
+    POP AX
+    RET
+SEARCH_ITEM ENDP
 
 ; [4] Restock Product (Enforce 8-bit cap <= MAX_STOCK_CAP = 255)
 MOD_RESTOCK_ITEM PROC
@@ -835,7 +892,7 @@ RES_CODE_READ_OK:
 RES_FOUND:
     MOV TMP_INDEX, SI
 
-    ; ---- Show: Item: <name> | Current Stock: n | Price: p ----
+    ; Show: Item: <name> | Current Stock: n | Price: p
     LEA DX, RES_LBL_ITEM
     CALL PRINT_STR
     MOV AX, SI
@@ -859,7 +916,7 @@ RES_FOUND:
     MOV AX, ITEM_PRICE[BX]
     CALL PRINT_NUM
 
-    ; ---- Choose action ----
+    ; Choose action
     LEA DX, RES_PROMPT_CHOICE
     CALL PRINT_STR
     MOV AH, DOS_READ_CHAR_ECHO
@@ -873,10 +930,10 @@ RES_CHECK_PRICE:
     JNE RES_BAD_CHOICE
     JMP RES_DO_PRICE
 RES_BAD_CHOICE:
-    LEA DX, ERR_INVALID_CHOICE
+    LEA DX, RES_ERR_CHOICE
     JMP RES_PRINT_MSG
 
-    ; ---- Option 1: add stock ----
+    ; Option 1: add stock
 RES_DO_STOCK:
     LEA DX, PROMPT_ADD_STOCK
     CALL PRINT_STR
@@ -908,7 +965,7 @@ RES_OVER_CAP:
     LEA DX, ERR_STOCK_CAP
     JMP RES_PRINT_MSG
 
-    ; ---- Option 2: update price ----
+    ; Option 2: update price
 RES_DO_PRICE:
     LEA DX, RES_PROMPT_NEWPRICE
     CALL PRINT_STR
@@ -955,94 +1012,155 @@ RES_DONE:
     RET
 RESTOCK_ITEM ENDP
 
-; [5] Process Sale / Checkout
-; Flow: ask for a product code, find it, request a quantity, and check stock.
-;       Calculate the total and discount, collect enough cash, update the
-;       inventory, and print the change.
-; Inventory and revenue stay unchanged until every check has passed.
+; [5] Process Sale / Checkout (Tasks 3.1 & 3.2)
 MOD_PROCESS_SALE PROC
+    CALL POS_SALE
+    RET
+MOD_PROCESS_SALE ENDP
+
+; POS_SALE (Tasks 3.1 & 3.2: Multi-Item Point-of-Sale Checkout)
+; Supports 1 or more line items per receipt using SALE_CART_QTY[0..9].
+; Validates SKU, 1 <= Qty <= remaining stock, DX == 0 on MUL, running subtotal
+; overflow, ITEM_SOLD overflow, TOTAL_REVENUE overflow, flat -100 discount
+; when subtotal >= DISCOUNT_THRESHOLD (1000), and Cash >= Final Amount Due.
+; Inventory and revenue remain unchanged until every check passes.
+; Preserves: AX, BX, CX, DX, SI, DI
+POS_SALE PROC
     PUSH AX
     PUSH BX
     PUSH CX
     PUSH DX
     PUSH SI
+    PUSH DI
 
-    ; ---- 3.1: Check that inventory contains a product ---------------------
+    ; 3.1: Ensure at least one product is registered
     CMP ITEM_COUNT, 0
-    JNE SALE_ASK_CODE
+    JNE SALE_INIT_CART
     LEA DX, ERR_INV_EMPTY
     JMP SALE_PRINT_MESSAGE
 
-SALE_ASK_CODE:
+SALE_INIT_CART:
+    ; Zero per-product cart quantities and receipt accumulators
+    XOR BX, BX
+    MOV CX, MAX_ITEMS
+SALE_CLEAR_CART:
+    MOV SALE_CART_QTY[BX], 0
+    ADD BX, 2
+    LOOP SALE_CLEAR_CART
+    MOV SALE_SUBTOTAL, 0
+    MOV SALE_ITEM_COUNT, 0
+
+SALE_ITEM_LOOP:
+    ; 3.1: Prompt for product code and validate via FIND_ITEM
     LEA DX, PROMPT_CODE
     CALL PRINT_STR
-    CALL READ_NUM                   ; Returns the code in AX; carry flag means invalid input
-    JNC SALE_CODE_READ_OK           ; Short jump over near JMP (8086 cond. jump limit +/-127B)
-    JMP SALE_BAD_NUM
+    CALL READ_NUM
+    JNC SALE_CODE_READ_OK
+    JMP SALE_ITEM_BAD_NUM
 SALE_CODE_READ_OK:
-    CALL FIND_ITEM                  ; Returns the product index in SI; carry flag means not found
+    CALL FIND_ITEM
     JNC SALE_ITEM_FOUND
-    JMP SALE_NOT_FOUND
+    JMP SALE_ITEM_NOT_FOUND
 SALE_ITEM_FOUND:
     MOV SALE_INDEX, SI
 
-    ; ---- 3.1: Check that quantity is positive and within available stock --
+    ; 3.1: Prompt for quantity and check 1 <= Qty <= remaining stock
     LEA DX, PROMPT_SALE_QTY
     CALL PRINT_STR
     CALL READ_NUM
     JNC SALE_QTY_READ_OK
-    JMP SALE_BAD_NUM
+    JMP SALE_ITEM_BAD_NUM
 SALE_QTY_READ_OK:
     CMP AX, 0
-    JNE SALE_QTY_NONZERO            ; Quantity must be greater than zero
-    JMP SALE_QTY_ZERO
+    JNE SALE_QTY_NONZERO
+    JMP SALE_ITEM_QTY_ZERO
 SALE_QTY_NONZERO:
     MOV SALE_QTY, AX
 
     MOV SI, SALE_INDEX
-    XOR BX, BX
-    MOV BL, ITEM_STOCK[SI]          ; Current stock count, zero-extended to 16 bits
-    CMP AX, BX
-    JBE SALE_STOCK_OK               ; Reject when (requested quantity > available stock)
-    JMP SALE_NO_STOCK
+    MOV BX, SI
+    SHL BX, 1                       ; BX = SI * 2 (word-array offset)
+    XOR AX, AX
+    MOV AL, ITEM_STOCK[SI]          ; Current stock count (0..255)
+    SUB AX, SALE_CART_QTY[BX]       ; Remaining stock after queued cart qty
+    CMP SALE_QTY, AX
+    JBE SALE_STOCK_OK
+    JMP SALE_ITEM_NO_STOCK
 SALE_STOCK_OK:
 
-    ; ---- 3.2: Calculate subtotal and check for arithmetic overflow --------
-    MOV BX, SI
-    SHL BX, 1                       ; Byte offset (product index * 2)
+    ; 3.2: Line subtotal = ITEM_PRICE[BX] * SALE_QTY with DX == 0 guard
     MOV AX, ITEM_PRICE[BX]
     MOV CX, SALE_QTY
-    MUL CX                          ; Subtotal (unit price * quantity); 32-bit result in DX:AX
-    CMP DX, 0                       ; DX != 0 means (subtotal > 65,535)
-    JE  SALE_SUBTOTAL_OK
-    JMP SALE_OVERFLOW
-SALE_SUBTOTAL_OK:
-    MOV SALE_SUBTOTAL, AX
+    MUL CX                          ; DX:AX = unit price * qty
+    CMP DX, 0
+    JE  SALE_LINE_SUB_OK
+    JMP SALE_ITEM_OVERFLOW
+SALE_LINE_SUB_OK:
 
-    ; ---- 3.2: Apply flat discount when subtotal reaches the threshold ----
+    ; Guard running receipt subtotal against 16-bit unsigned overflow
+    MOV DX, SALE_SUBTOTAL
+    ADD DX, AX
+    JNC SALE_RUN_SUB_OK
+    JMP SALE_ITEM_OVERFLOW
+SALE_RUN_SUB_OK:
+
+    ; Guard ITEM_SOLD[BX] + queued qty + SALE_QTY against 16-bit overflow
+    MOV CX, ITEM_SOLD[BX]
+    ADD CX, SALE_CART_QTY[BX]
+    JC  SALE_SOLD_OVF
+    ADD CX, SALE_QTY
+    JNC SALE_SOLD_OK
+SALE_SOLD_OVF:
+    JMP SALE_ITEM_OVERFLOW
+SALE_SOLD_OK:
+
+    ; Queue validated line item into cart and update running subtotal
+    MOV SALE_SUBTOTAL, DX
+    MOV AX, SALE_CART_QTY[BX]
+    ADD AX, SALE_QTY
+    MOV SALE_CART_QTY[BX], AX
+    INC SALE_ITEM_COUNT
+
+    LEA DX, SALE_MSG_ADDED
+    CALL PRINT_STR
+    MOV AX, SALE_SUBTOTAL
+    CALL PRINT_NUM
+    CALL PRINT_CRLF
+
+SALE_ASK_MORE:
+    ; Optional multi-item receipt prompt
+    LEA DX, SALE_PROMPT_MORE
+    CALL PRINT_STR
+    MOV AH, DOS_READ_CHAR_ECHO
+    INT 21h
+    CALL PRINT_CRLF
+    CMP AL, 'Y'
+    JNE SALE_CHK_MORE_LOW
+    JMP SALE_ITEM_LOOP
+SALE_CHK_MORE_LOW:
+    CMP AL, 'y'
+    JNE SALE_CHECKOUT
+    JMP SALE_ITEM_LOOP
+
+SALE_CHECKOUT:
+    ; 3.2: Apply flat discount when receipt subtotal >= DISCOUNT_THRESHOLD
+    MOV AX, SALE_SUBTOTAL
     MOV SALE_DISCOUNT, 0
-    CMP AX, DISCOUNT_THRESHOLD      ; Apply discount when (subtotal >= 1,000)
+    CMP AX, DISCOUNT_THRESHOLD
     JB  SALE_SET_FINAL
     MOV SALE_DISCOUNT, FLAT_DISCOUNT
-    SUB AX, FLAT_DISCOUNT           ; Amount due (subtotal - 100)
+    SUB AX, FLAT_DISCOUNT
 SALE_SET_FINAL:
     MOV SALE_FINAL_TOTAL, AX
 
-    ; ---- Check revenue and units-sold totals before changing inventory ----
+    ; Pre-check TOTAL_REVENUE + SALE_FINAL_TOTAL before printing/committing
     MOV DX, TOTAL_REVENUE
-    ADD DX, AX                      ; New revenue (current revenue + amount due)
+    ADD DX, AX
     JNC SALE_REV_OK
-    JMP SALE_OVERFLOW
+    JMP SALE_CHECKOUT_OVF
 SALE_REV_OK:
-    MOV BX, SALE_INDEX
-    SHL BX, 1
-    MOV DX, ITEM_SOLD[BX]
-    ADD DX, SALE_QTY                ; New sold count (current sold count + quantity)
-    JNC SALE_SOLD_OK
-    JMP SALE_OVERFLOW
-SALE_SOLD_OK:
 
-    ; ---- Print the subtotal, discount, and amount due ---------------------
+    ; Print receipt subtotal, discount, and amount due
     CALL PRINT_CRLF
     LEA DX, LBL_SUBTOTAL
     CALL PRINT_STR
@@ -1066,37 +1184,41 @@ SALE_PRINT_FINAL:
     CALL PRINT_NUM
     CALL PRINT_CRLF
 
-    ; ---- 3.2: Require enough cash to cover the amount due -----------------
+    ; 3.2: Collect cash and verify Cash >= Amount Due
     LEA DX, SALE_PROMPT_CASH
     CALL PRINT_STR
     CALL READ_NUM
     JNC SALE_CASH_READ_OK
-    JMP SALE_BAD_NUM
+    JMP SALE_CASH_BAD_NUM
 SALE_CASH_READ_OK:
     MOV SALE_CASH, AX
-    CMP AX, SALE_FINAL_TOTAL        ; Cash received must be >= amount due (cash >= final total)
+    CMP AX, SALE_FINAL_TOTAL
     JAE SALE_CASH_OK
     JMP SALE_CASH_SHORT
 SALE_CASH_OK:
 
-    ; ---- Update inventory after every check has passed --------------------
-    MOV SI, SALE_INDEX
-    MOV CX, SALE_QTY
-    MOV AL, ITEM_STOCK[SI]
-    SUB AL, CL                      ; New stock (previous stock - requested quantity)
-    MOV ITEM_STOCK[SI], AL
-
+    ; Atomically commit all queued cart items to ITEM_STOCK and ITEM_SOLD
+    XOR SI, SI
+    XOR CX, CX
+    MOV CL, ITEM_COUNT
+SALE_COMMIT_LOOP:
     MOV BX, SI
     SHL BX, 1
-    MOV AX, ITEM_SOLD[BX]
-    ADD AX, SALE_QTY
-    MOV ITEM_SOLD[BX], AX           ; New sold count (previous count + quantity)
+    MOV AX, SALE_CART_QTY[BX]
+    CMP AX, 0
+    JE  SALE_COMMIT_NEXT
+    SUB ITEM_STOCK[SI], AL          ; Safe: queued qty <= ITEM_STOCK[SI] <= 255
+    ADD ITEM_SOLD[BX], AX
+SALE_COMMIT_NEXT:
+    INC SI
+    LOOP SALE_COMMIT_LOOP
 
+    ; Update grand total daily revenue
     MOV AX, TOTAL_REVENUE
     ADD AX, SALE_FINAL_TOTAL
-    MOV TOTAL_REVENUE, AX           ; New revenue (previous revenue + amount due)
+    MOV TOTAL_REVENUE, AX
 
-    ; ---- Print the cash received and the change to return -----------------
+    ; Print cash tendered and change due
     LEA DX, SALE_LBL_CASH
     CALL PRINT_STR
     MOV AX, SALE_CASH
@@ -1105,45 +1227,57 @@ SALE_CASH_OK:
     LEA DX, SALE_LBL_CHANGE
     CALL PRINT_STR
     MOV AX, SALE_CASH
-    SUB AX, SALE_FINAL_TOTAL        ; Change (cash received - amount due)
+    SUB AX, SALE_FINAL_TOTAL
     CALL PRINT_NUM
     CALL PRINT_CRLF
 
     LEA DX, MSG_SALE_OK
     JMP SALE_PRINT_MESSAGE
 
-; ---- Each error selects a message and jumps to the shared message printer -
-SALE_BAD_NUM:
+; Line-item error handlers: exit immediately if cart empty, else ask more
+SALE_ITEM_BAD_NUM:
+    LEA DX, ERR_INVALID_NUM
+    JMP SALE_ITEM_ERR_HANDLE
+SALE_ITEM_NOT_FOUND:
+    LEA DX, ERR_NOT_FOUND
+    JMP SALE_ITEM_ERR_HANDLE
+SALE_ITEM_QTY_ZERO:
+    LEA DX, ERR_QTY_ZERO
+    JMP SALE_ITEM_ERR_HANDLE
+SALE_ITEM_NO_STOCK:
+    LEA DX, ERR_NO_STOCK
+    JMP SALE_ITEM_ERR_HANDLE
+SALE_ITEM_OVERFLOW:
+    LEA DX, ERR_OVERFLOW
+SALE_ITEM_ERR_HANDLE:
+    CALL PRINT_STR
+    CMP SALE_ITEM_COUNT, 0
+    JE  SALE_DONE
+    JMP SALE_ASK_MORE
+
+; Checkout-stage error handlers (cancel without altering inventory/revenue)
+SALE_CASH_BAD_NUM:
     LEA DX, ERR_INVALID_NUM
     JMP SALE_PRINT_MESSAGE
-SALE_NOT_FOUND:
-    LEA DX, ERR_NOT_FOUND
-    JMP SALE_PRINT_MESSAGE
-SALE_QTY_ZERO:
-    LEA DX, ERR_QTY_ZERO
-    JMP SALE_PRINT_MESSAGE
-SALE_NO_STOCK:
-    LEA DX, ERR_NO_STOCK
-    JMP SALE_PRINT_MESSAGE
-SALE_OVERFLOW:
+SALE_CHECKOUT_OVF:
     LEA DX, ERR_OVERFLOW
     JMP SALE_PRINT_MESSAGE
 SALE_CASH_SHORT:
     LEA DX, SALE_ERR_CASH_SHORT
 
-SALE_PRINT_MESSAGE:                 ; Print the selected message and return
+SALE_PRINT_MESSAGE:
     CALL PRINT_STR
 
 SALE_DONE:
+    POP DI
     POP SI
     POP DX
     POP CX
     POP BX
     POP AX
     RET
-MOD_PROCESS_SALE ENDP
+POS_SALE ENDP
 
-; ----------------------------------------------------------------------------
 ; [6] MOD_DAILY_REPORT / DAILY_REPORT (Task 3.3: View Daily Sales Summary)
 ; Purpose:   Displays a per-product daily sales summary (code, name, unit
 ;            price, units sold, and gross sales = price * sold) followed by
@@ -1159,7 +1293,6 @@ MOD_PROCESS_SALE ENDP
 ;            - Guards 16-bit unsigned overflow on price * sold (DX != 0) and
 ;              on RPT_TOTAL_UNITS accumulation (JC), printing ">65535".
 ;            - All conditional jumps stay strictly short (< 30 bytes).
-; ----------------------------------------------------------------------------
 MOD_DAILY_REPORT PROC
     CALL DAILY_REPORT
     RET
@@ -1221,10 +1354,9 @@ RPT_PROCESS_ROW:
     JMP RPT_NEXT_ITEM
 
 RPT_ROW_ACTIVE:
-    ; 1. Print Product Code
-    CALL PRINT_NUM
-    LEA DX, MSG_TAB_SPACE
-    CALL PRINT_STR
+    ; 1. Print Product Code (7-char column)
+    MOV CX, 7
+    CALL PRINT_NUM_COL
 
     ; 2. Compute name pointer DI = OFFSET ITEM_NAMES + (SI * NAME_STRIDE)
     ;    Note: MUL clobbers AX and DX; both are free here.
@@ -1235,18 +1367,18 @@ RPT_ROW_ACTIVE:
     ADD DI, AX
     CALL RPT_PRINT_NAME_COL     ; Prints up to 19 chars and pads to 20 columns
 
-    ; 3. Print Unit Price
+    ; 3. Print Unit Price (8-char column)
     MOV AX, ITEM_PRICE[BX]
-    CALL PRINT_NUM
-    LEA DX, MSG_TAB_SPACE
-    CALL PRINT_STR
+    MOV CX, 8
+    CALL PRINT_NUM_COL
 
-    ; 4. Print Units Sold and accumulate RPT_TOTAL_UNITS
+    ; 4. Print Units Sold (7-char column) and accumulate RPT_TOTAL_UNITS
     MOV CX, ITEM_SOLD[BX]       ; CX = units sold for product i
     MOV AX, CX
-    CALL PRINT_NUM
-    LEA DX, MSG_TAB_SPACE
-    CALL PRINT_STR
+    PUSH CX
+    MOV CX, 7
+    CALL PRINT_NUM_COL
+    POP CX
 
     CMP RPT_UNITS_OVF, 0
     JNE RPT_CALC_GROSS
@@ -1325,7 +1457,6 @@ RPT_DONE:
     RET
 DAILY_REPORT ENDP
 
-; ----------------------------------------------------------------------------
 ; RPT_PRINT_NAME_COL (Helper for DAILY_REPORT)
 ; Purpose:   Prints a product name from [DI] (stopping at '$', NUL, or
 ;            MAX_NAME_LEN) and pads with spaces to NAME_STRIDE (20) columns
@@ -1334,7 +1465,6 @@ DAILY_REPORT ENDP
 ; Outputs:   Prints exactly NAME_STRIDE (20) characters to console.
 ; Modified:  FLAGS only.
 ; Preserved: AX, BX, CX, DX, SI, DI.
-; ----------------------------------------------------------------------------
 RPT_PRINT_NAME_COL PROC
     PUSH AX
     PUSH CX
@@ -1378,90 +1508,5 @@ RPT_NC_DONE:
     POP AX
     RET
 RPT_PRINT_NAME_COL ENDP
-
-
-; ============================================================================
-; === BEGIN REMOVABLE TEST DRIVER (Task 1.3) ===
-; Invoke from Main Menu by pressing 'T' (or 't').
-; Runs direct PRINT_NUM cases (0, 9, 10, 100, 12345, 65535), then loops
-; interactively calling READ_NUM -> PRINT_NUM (or ERR_INVALID_NUM on CF=1).
-; Delete the 4 "REMOVABLE TEST" blocks in this file before final release.
-; ============================================================================
-TEST_IO_1_3 PROC
-    PUSH AX
-    PUSH DX
-
-    LEA DX, TEST_HDR
-    CALL PRINT_STR
-
-    ; --- Part A: Direct PRINT_NUM verification ---
-    LEA DX, TEST_DIRECT_LBL
-    CALL PRINT_STR
-
-    MOV AX, 0
-    CALL PRINT_NUM
-    LEA DX, TEST_SPACE
-    CALL PRINT_STR
-
-    MOV AX, 9
-    CALL PRINT_NUM
-    LEA DX, TEST_SPACE
-    CALL PRINT_STR
-
-    MOV AX, 10
-    CALL PRINT_NUM
-    LEA DX, TEST_SPACE
-    CALL PRINT_STR
-
-    MOV AX, 100
-    CALL PRINT_NUM
-    LEA DX, TEST_SPACE
-    CALL PRINT_STR
-
-    MOV AX, 12345
-    CALL PRINT_NUM
-    LEA DX, TEST_SPACE
-    CALL PRINT_STR
-
-    MOV AX, 65535
-    CALL PRINT_NUM
-    CALL PRINT_CRLF
-
-    ; --- Part B: Interactive READ_NUM -> PRINT_NUM loop ---
-TIO_LOOP:
-    LEA DX, TEST_PROMPT_NUM
-    CALL PRINT_STR
-
-    CALL READ_NUM               ; AX = parsed value, CF = 0 (ok) / 1 (error)
-    JC  TIO_BAD_INPUT
-
-    LEA DX, TEST_OK_LBL
-    CALL PRINT_STR
-    CALL PRINT_NUM              ; Print AX returned by READ_NUM
-    CALL PRINT_CRLF
-    JMP TIO_ASK_AGAIN
-
-TIO_BAD_INPUT:
-    LEA DX, ERR_INVALID_NUM     ; Shared error string from data_defs.inc
-    CALL PRINT_STR
-
-TIO_ASK_AGAIN:
-    LEA DX, TEST_AGAIN_PROMPT
-    CALL PRINT_STR
-
-    MOV AH, DOS_READ_CHAR_ECHO
-    INT 21h
-    CALL PRINT_CRLF
-
-    CMP AL, 'y'
-    JE  TIO_LOOP
-    CMP AL, 'Y'
-    JE  TIO_LOOP
-
-    POP DX
-    POP AX
-    RET
-TEST_IO_1_3 ENDP
-; === END REMOVABLE TEST DRIVER (Task 1.3) ===
 
 END MAIN

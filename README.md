@@ -10,9 +10,9 @@ A 16-bit console-based **Sales & Inventory Management System** written in **Inte
 | :---: | :--- | :---: | :--- |
 | `[1]` | **Add New Product** (`ADD_PRODUCT`) | Implemented | Register up to 10 products with validated unique code (`100–9999`), name (max 19 chars), unit price (`10–5000`), and initial stock (`1–100`). |
 | `[2]` | **View Inventory & Stock Alerts** (`VIEW_INVENTORY`) | Implemented | Display all registered products in aligned columns with automatic `[LOW STOCK]` (`<= 5`) status tags. |
-| `[3]` | **Search Product by Code** (`MOD_SEARCH_ITEM`) | Stub (TODO) | Look up any product by its code and inspect price, stock, and units sold. |
+| `[3]` | **Search Product by Code** (`SEARCH_ITEM`) | Implemented | Look up any product by its code and inspect code, name, price, stock (with `[OUT OF STOCK]` / `[LOW STOCK]` / `[OK]`), and units sold. |
 | `[4]` | **Restock Product / Update Price** (`RESTOCK_ITEM`) | Implemented | Add stock to an existing product with an 8-bit unsigned ceiling guard (`MAX_STOCK_CAP = 255`) or update unit price (`10–5000`). |
-| `[5]` | **Process Sale / Checkout** (`MOD_PROCESS_SALE`) | Implemented | Deduct purchased quantity, apply a flat `-100` discount when subtotal `>= 1000`, verify cash & print change, update `ITEM_SOLD`, and accumulate `TOTAL_REVENUE`. |
+| `[5]` | **Process Sale / Checkout** (`POS_SALE`) | Implemented | Multi-item or single-item receipt checkout: validates stock, applies a flat `-100` discount when subtotal `>= 1000`, verifies cash & prints change, updates `ITEM_STOCK`/`ITEM_SOLD`, and accumulates `TOTAL_REVENUE`. |
 | `[6]` | **Daily Sales Summary Report** (`DAILY_REPORT`) | Implemented | View per-product units sold and gross sales, total registered products, total units sold, and grand total daily revenue (`TOTAL_REVENUE`). |
 | `[0]` | **Exit System** (`OPT_EXIT`) | Implemented | Clean DOS exit (`INT 21h / AH=4Ch`). |
 
@@ -20,7 +20,7 @@ A 16-bit console-based **Sales & Inventory Management System** written in **Inte
 
 ## Project Files
 
-- **`Inventory8086.asm`** — Master assembly source file containing `.MODEL SMALL`, `.DATA` include, main menu dispatch loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), shared utilities (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), implemented feature modules (`ADD_PRODUCT`, `VIEW_INVENTORY`, `RESTOCK_ITEM`, `MOD_PROCESS_SALE`, `DAILY_REPORT`, `RPT_PRINT_NAME_COL`), remaining stub (`MOD_SEARCH_ITEM`), and the removable Task 1.3 I/O test driver (`TEST_IO_1_3`).
+- **`Inventory8086.asm`** — Master assembly source file containing `.MODEL SMALL`, `.DATA` include, main menu dispatch loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), shared utilities (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), and all 6 implemented feature modules (`ADD_PRODUCT`, `VIEW_INVENTORY`, `SEARCH_ITEM`, `RESTOCK_ITEM`, `POS_SALE`, `DAILY_REPORT`, `RPT_PRINT_NAME_COL`).
 - **`data_defs.inc`** — Shared `.DATA` segment with symbolic `EQU` constants, parallel inventory arrays (`ITEM_CODES`, `ITEM_NAMES`, `ITEM_PRICE`, `ITEM_STOCK`, `ITEM_SOLD`, `TOTAL_REVENUE`, `ITEM_COUNT`), DOS input buffers, scratch variables, and `$`-terminated strings.
 - **`CALLING_CONVENTIONS.md`** — Team engineering spec covering register roles, shared helper contracts (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), array offset formulas (`i*1`, `i*2`, `i*20`), strict LIFO `PUSH`/`POP` rules, and unsigned conditional jump pairs.
 - **`Inventory8086.txt`** — Plain-text starter overview and task plan.
@@ -54,7 +54,6 @@ Implemented in [`Inventory8086.asm`](./Inventory8086.asm) using DOS `INT 21h` on
   - **Calling convention:** Inputs: `DI` = destination 20-byte slot in `ITEM_NAMES`, `CX` = max length (`MAX_NAME_LEN = 19`) · Outputs: `AX` = stored char count (`0..19`), slot guaranteed `'$'`-terminated · Preserved: `BX, CX, DX, SI, DI`.
 - **`FIND_ITEM`** — Linearly scans `ITEM_CODES[0 .. ITEM_COUNT - 1]` (using `BX = i * 2`) for product code `AX`.
   - **Calling convention:** Input: `AX` = product code (`100..9999`) · Outputs: `SI` = logical index (`0..9`) and `CF = 0` if found, or `SI = ITEM_NOT_FOUND` (`0FFFFh`) and `CF = 1` if not found · Preserved: `AX, BX, CX, DX, DI`.
-- **How to test I/O in emu8086:** Open `Inventory8086.asm`, click **emulate → run**, and press **`T`** at the main menu to run the removable `TEST_IO_1_3` test driver (automatically prints direct `PRINT_NUM` cases `0, 9, 10, 100, 12345, 65535`, then loops interactively through `READ_NUM` → `PRINT_NUM` / `ERR_INVALID_NUM`). Remove the four `REMOVABLE TEST` blocks before final submission.
 
 ---
 
