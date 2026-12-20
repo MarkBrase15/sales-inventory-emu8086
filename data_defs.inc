@@ -263,4 +263,3 @@ VIEW_OK_MSG         DB 'OK$'
 VIEW_NO_ITEMS       DB 0Dh, 0Ah, '[INFO] No products in inventory.', 0Dh, 0Ah, '$'
 VIEW_FOOTER         DB 0Dh, 0Ah
                     DB '============================================================', 0Dh, 0Ah, '$'
-VIEW_SPACE          DB '  $'

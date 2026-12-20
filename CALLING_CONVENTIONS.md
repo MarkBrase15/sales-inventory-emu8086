@@ -72,6 +72,13 @@ Prints a 16-bit unsigned integer (`0–65535`) in decimal to the console without
 - **Modified:** `FLAGS` only.
 - **Preserved:** `AX, BX, CX, DX, SI, DI`.
 
+### `PRINT_NUM_COL`
+Prints a 16-bit unsigned integer (`0–65535`) left-aligned in a fixed-width column by padding trailing spaces.
+- **Inputs:** `AX` = unsigned 16-bit integer to print, `CX` = fixed column width.
+- **Outputs:** Decimal ASCII digits + trailing spaces written via `PRINT_NUM` and `INT 21h / AH=02h`.
+- **Modified:** `FLAGS` only.
+- **Preserved:** `AX, BX, CX, DX, SI, DI`.
+
 ### `READ_STR`
 Reads a bounded product name from the keyboard via `INT 21h / AH=08h` (no-echo, supports Backspace, rejects `'$'` and extended arrow/Fn scan codes), stores it into a fixed 20-byte slot pre-filled with `'$'` so `AH=09h` never bleeds into the next record.
 - **Inputs:**

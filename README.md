@@ -1,5 +1,7 @@
 # Sales & Inventory Management System (8086 Assembly)
 
+> **Release Status:** `FROZEN` (`v1.0-rc1` — Milestone 3 Code Freeze complete; ready for Phase 5 documentation & emu8086 screenshot capture).
+
 A 16-bit console-based **Sales & Inventory Management System** written in **Intel 8086 Assembly** for **emu8086** (`.MODEL SMALL`, `.STACK 100h`, `.DATA`, `.CODE`), built collaboratively by a 4-person CS student team.
 
 ---
@@ -20,8 +22,8 @@ A 16-bit console-based **Sales & Inventory Management System** written in **Inte
 
 ## Project Files
 
-- **`Inventory8086.asm`** — Master assembly source file containing `.MODEL SMALL`, `.DATA` include, main menu dispatch loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), shared utilities (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), and all 6 implemented feature modules (`ADD_PRODUCT`, `VIEW_INVENTORY`, `SEARCH_ITEM`, `RESTOCK_ITEM`, `POS_SALE`, `DAILY_REPORT`, `RPT_PRINT_NAME_COL`).
-- **`data_defs.inc`** — Shared `.DATA` segment with symbolic `EQU` constants, parallel inventory arrays (`ITEM_CODES`, `ITEM_NAMES`, `ITEM_PRICE`, `ITEM_STOCK`, `ITEM_SOLD`, `TOTAL_REVENUE`, `ITEM_COUNT`), DOS input buffers, scratch variables, and `$`-terminated strings.
+- **`Inventory8086.asm`** — Single, self-contained master assembly source file (`.MODEL SMALL`, `.STACK 100h`, merged `.DATA` constants/arrays/strings, `.CODE`) with main menu loop, console helpers (`PRINT_STR`, `PRINT_CRLF`, `WAIT_KEY`), shared utilities (`READ_NUM`, `PRINT_NUM`, `PRINT_NUM_COL`, `READ_STR`, `FIND_ITEM`), and all 6 implemented feature modules (`ADD_PRODUCT`, `VIEW_INVENTORY`, `SEARCH_ITEM`, `RESTOCK_ITEM`, `POS_SALE`, `DAILY_REPORT`, `RPT_PRINT_NAME_COL`). Zero external `INCLUDE` dependencies.
+- **`data_defs.inc`** — Reference copy of the merged `.DATA` segment (symbolic `EQU` constants, parallel inventory arrays, DOS input buffers, scratch/cart variables, and `$`-terminated strings).
 - **`CALLING_CONVENTIONS.md`** — Team engineering spec covering register roles, shared helper contracts (`READ_NUM`, `PRINT_NUM`, `READ_STR`, `FIND_ITEM`), array offset formulas (`i*1`, `i*2`, `i*20`), strict LIFO `PUSH`/`POP` rules, and unsigned conditional jump pairs.
 - **`Inventory8086.txt`** — Plain-text starter overview and task plan.
 
@@ -63,9 +65,8 @@ Implemented in [`Inventory8086.asm`](./Inventory8086.asm) using DOS `INT 21h` on
    ```bash
    git clone https://github.com/MarkBrase15/sales-inventory-emu8086.git
    ```
-2. Keep `Inventory8086.asm` and `data_defs.inc` in the **same folder**.
-3. Open `Inventory8086.asm` in **emu8086**.
-4. Click **emulate** → **run** to launch the console menu.
+2. Open `Inventory8086.asm` directly in **emu8086** (it is fully self-contained with all `.DATA` definitions merged in).
+3. Click **emulate** → **run** to launch the console menu.
 
 ---
 

@@ -1,21 +1,281 @@
 ; FILE:        Inventory8086.asm
 ; PROJECT:     16-Bit Sales & Inventory Management System (emu8086)
 ; TARGET:      Intel 8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
-; DESCRIPTION: Master release source file with shared .DATA include, main
-;              menu loop, console & I/O utilities, and all 6 feature modules.
+; STATUS:      FROZEN (Milestone 3 / v1.0-rc1 — Code Freeze for Phase 5 QA & Docs)
+; DESCRIPTION: Single, self-contained emu8086 release source file containing
+;              all .DATA constants/arrays/strings (merged from data_defs.inc),
+;              main menu loop, console & numeric/string I/O helpers, and all
+;              6 feature modules with zero external INCLUDE dependencies.
+; REGISTER ROLES:
+;   AX = accumulator, return value, DOS service (AH), MUL/DIV operand
+;   BX = base register / word-array byte offset (SI * 2 via SHL BX, 1)
+;   CX = loop counter (LOOP), shift count, max string length
+;   DX = string pointer (INT 21h / AH=09h), high word of MUL/DIV
+;   SI = logical product index i (0..9); byte-array offset (ITEM_STOCK[SI])
+;   DI = destination/name pointer (OFFSET ITEM_NAMES + SI * 20)
+; ARRAY OFFSET FORMULAS (index i in SI, 0 <= i < 10):
+;   1-byte array  (ITEM_STOCK):             offset = SI * 1
+;   2-byte arrays (ITEM_CODES/PRICE/SOLD):  BX = SI; SHL BX, 1  (offset = SI * 2)
+;   20-byte names (ITEM_NAMES):             AX = SI; MUL 20     (offset = SI * 20)
+; JUMP RULES: All quantities are unsigned (use JB/JAE, JBE/JA, JE/JNE, JC).
+; PROCEDURES (22):
+;   MAIN, PRINT_STR, PRINT_CRLF, WAIT_KEY, READ_NUM, PRINT_NUM, PRINT_NUM_COL,
+;   READ_STR, FIND_ITEM, MOD_ADD_ITEM, ADD_PRODUCT, MOD_VIEW_INVENTORY,
+;   VIEW_INVENTORY, MOD_SEARCH_ITEM, SEARCH_ITEM, MOD_RESTOCK_ITEM,
+;   RESTOCK_ITEM, MOD_PROCESS_SALE, POS_SALE, MOD_DAILY_REPORT, DAILY_REPORT,
+;   RPT_PRINT_NAME_COL
 
 .MODEL SMALL
 .STACK 100h
 
 ; DATA SEGMENT
 .DATA
-    INCLUDE 'data_defs.inc'
+; 1. SYSTEM CONSTANTS (EQU)
+;    Use these symbolic names instead of magic numbers across all modules.
+MAX_ITEMS           EQU 10      ; Maximum registered products (indices 0..9)
+NAME_STRIDE         EQU 20      ; Bytes per product name slot (19 chars + '$')
+MAX_NAME_LEN        EQU 19      ; Max printable characters in a product name
+
+MIN_CODE            EQU 100     ; Minimum valid product code (inclusive)
+MAX_CODE            EQU 9999    ; Maximum valid product code (inclusive)
+EMPTY_SLOT          EQU 0       ; Value in ITEM_CODES[i*2] marking unused slot
+ITEM_NOT_FOUND      EQU 0FFFFh  ; Sentinel returned in SI by FIND_ITEM
+
+MIN_PRICE           EQU 10      ; Minimum valid unit price (inclusive)
+MAX_PRICE           EQU 5000    ; Maximum valid unit price (inclusive)
+
+MIN_INIT_STOCK      EQU 1       ; Minimum initial stock on Add Item
+MAX_INIT_STOCK      EQU 100     ; Maximum initial stock on Add Item
+LOW_STOCK_THRESHOLD EQU 5       ; Flag item as [LOW STOCK] when stock <= 5
+MAX_STOCK_CAP       EQU 255     ; Hard 8-bit unsigned ceiling on restock
+
+DISCOUNT_THRESHOLD  EQU 1000    ; Subtotal >= 1000 qualifies for flat discount
+FLAT_DISCOUNT       EQU 100     ; Flat discount subtracted from qualifying sale
+
+; Numeric I/O constants (Task 1.3: READ_NUM / PRINT_NUM)
+DEC_BASE            EQU 10      ; Base-10 radix for decimal MUL / DIV
+ASCII_ZERO          EQU 30h     ; ASCII '0' (lower bound for decimal digits)
+ASCII_NINE          EQU 39h     ; ASCII '9' (upper bound for decimal digits)
+ASCII_CR            EQU 0Dh     ; Carriage Return (Enter key terminates input)
+DOS_READ_CHAR_ECHO  EQU 01h     ; INT 21h service: read char with echo into AL
+DOS_WRITE_CHAR      EQU 02h     ; INT 21h service: write char in DL to console
+ASCII_SPACE         EQU 20h     ; ASCII space character for report padding
+ASCII_DOLLAR        EQU 24h     ; ASCII '$' string terminator
+
+
+; 2. CORE PARALLEL INVENTORY ARRAYS & SYSTEM STATE
+;    All 5 parallel arrays share the same logical index i (0 <= i < MAX_ITEMS).
+;    Memory Offset Reference for index i in SI (0..9):
+;      - Byte array (ITEM_STOCK):              offset = i * 1  -> ITEM_STOCK[SI]
+;      - Word array (ITEM_CODES/PRICE/SOLD):   offset = i * 2  -> BX=SI; SHL BX,1
+;      - Name array (ITEM_NAMES):              offset = i * 20 -> AX=SI; MUL 20
+
+; 10 product codes (16-bit unsigned, 2 bytes each = 20 bytes total).
+; Valid range when registered: 100..9999. Value 0 indicates an empty slot.
+ITEM_CODES          DW 10 DUP(0)
+
+; 10 product names x 20 bytes per record = 200 bytes total.
+; Record i starts at: OFFSET ITEM_NAMES + (i * NAME_STRIDE).
+; Max 19 characters + mandatory '$' terminator so INT 21h / AH=09h never
+; bleeds into the next record. READ_STR must always write '$' at the end
+; (and at index 19 at the latest).
+ITEM_NAMES          DB 200 DUP(0)
+
+; 10 unit prices (16-bit unsigned, 2 bytes each = 20 bytes total).
+; Valid range: MIN_PRICE (10) .. MAX_PRICE (5000).
+ITEM_PRICE          DW 10 DUP(0)
+
+; 10 stock counts (8-bit unsigned, 1 byte each = 10 bytes total).
+; Initial range: 1..100. Restock must check 8-bit carry/cap at 255.
+ITEM_STOCK          DB 10 DUP(0)
+
+; 10 units-sold counters (16-bit unsigned, 2 bytes each = 20 bytes total).
+ITEM_SOLD           DW 10 DUP(0)
+
+; Grand total daily revenue across all completed sales (16-bit unsigned).
+; Range: 0..65535. Check CF (JC) after ADD to guard against 16-bit wraparound.
+TOTAL_REVENUE       DW 0
+
+; Current number of registered products (8-bit unsigned, 0..10).
+ITEM_COUNT          DB 0
+
+
+; 3. KEYBOARD INPUT BUFFERS (DOS INT 21h / AH=0Ah FORMAT)
+;    Format: Byte 0 = max buffer size (includes trailing 0Dh Enter key)
+;            Byte 1 = actual characters typed (written by DOS)
+;            Byte 2+ = typed characters terminated by 0Dh
+
+; For READ_STR: accepts up to 19 chars + Enter (20 bytes capacity).
+INPUT_STR_BUF       DB 20, 0, 20 DUP(0)
+
+; For READ_NUM: accepts up to 5 digits (0..65535) + Enter (6 bytes capacity).
+INPUT_NUM_BUF       DB 6, 0, 6 DUP(0)
+
+; Scratch ASCII output buffer if a helper formats digits before printing.
+NUM_STR_BUF         DB 6 DUP('$')
+
+
+; 4. TEMPORARY SCRATCH VARIABLES
+;    WARNING: Scratch variables are SHARED and VOLATILE.
+;    Do NOT expect their values to survive across calls to another module.
+;    Always initialize before use inside your own procedure.
+TMP_INDEX           DW 0        ; Active array index (0..9) or ITEM_NOT_FOUND
+TMP_OFFSET          DW 0        ; Computed byte offset (i*2 or i*20)
+TMP_CODE            DW 0        ; Temporary product code during add/search
+TMP_PRICE           DW 0        ; Temporary unit price during add/sale
+TMP_QTY             DW 0        ; Temporary quantity during sale/restock
+TMP_SUBTOTAL        DW 0        ; Sale subtotal = unit price * qty
+TMP_DISCOUNT        DW 0        ; Applied discount (0 or FLAT_DISCOUNT)
+TMP_FINAL_TOTAL     DW 0        ; Final payable = subtotal - discount
+TMP_VAL             DW 0        ; General 16-bit scratch for numeric helpers
+TMP_FLAG            DB 0        ; General 8-bit boolean flag (0=false, 1=true)
+
+; State reserved for POS_SALE and kept across calls to other procedures.
+SALE_INDEX          DW 0        ; Product index returned by FIND_ITEM
+SALE_QTY            DW 0        ; Requested quantity for current line item
+SALE_SUBTOTAL       DW 0        ; Running receipt subtotal across all line items
+SALE_DISCOUNT       DW 0        ; Applied discount (0 or FLAT_DISCOUNT)
+SALE_FINAL_TOTAL    DW 0        ; Amount due after discount
+SALE_CASH           DW 0        ; Cash tendered by the customer
+SALE_CART_QTY       DW 10 DUP(0); Per-product queued qty for multi-item receipt
+SALE_ITEM_COUNT     DB 0        ; Number of line items added to current receipt
+
+; State reserved for DAILY_REPORT (Task 3.3)
+RPT_TOTAL_UNITS     DW 0        ; Sum of ITEM_SOLD across all registered products
+RPT_UNITS_OVF       DB 0        ; 1 if RPT_TOTAL_UNITS exceeded 65535
+RPT_LIMIT           DW 0        ; Loop bound (ITEM_COUNT zero-extended to 16 bits)
+
+
+; 5. FORMATTING & REUSABLE UI STRINGS (ALL '$'-TERMINATED FOR AH=09h)
+CRLF                DB 0Dh, 0Ah, '$'
+MSG_DIVIDER         DB 0Dh, 0Ah, '========================================================', 0Dh, 0Ah, '$'
+MSG_THIN_LINE       DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
+MSG_TAB_SPACE       DB '   $'
+MSG_COLON_SP        DB ': $'
+MSG_PRESS_KEY       DB 0Dh, 0Ah, 'Press any key to continue...$'
+
+
+; 6. MAIN MENU STRINGS
+MSG_APP_BANNER      DB 0Dh, 0Ah, '========================================================'
+                    DB 0Dh, 0Ah, '      SALES & INVENTORY MANAGEMENT SYSTEM (8086)        '
+                    DB 0Dh, 0Ah, '========================================================', 0Dh, 0Ah, '$'
+
+MSG_MAIN_MENU       DB 0Dh, 0Ah, '  [1] Add New Product'
+                    DB 0Dh, 0Ah, '  [2] View Inventory & Stock Alerts'
+                    DB 0Dh, 0Ah, '  [3] Search Product by Code'
+                    DB 0Dh, 0Ah, '  [4] Restock Product'
+                    DB 0Dh, 0Ah, '  [5] Process Sale / Checkout'
+                    DB 0Dh, 0Ah, '  [6] Daily Sales Summary Report'
+                    DB 0Dh, 0Ah, '  [0] Exit System'
+                    DB 0Dh, 0Ah, 0Dh, 0Ah, 'Enter choice (0-6): $'
+
+MSG_EXIT_BYE        DB 0Dh, 0Ah, 'Exiting Sales & Inventory System. Goodbye!', 0Dh, 0Ah, '$'
+
+
+; 7. MODULE PROMPT STRINGS
+PROMPT_CODE         DB 0Dh, 0Ah, 'Enter Product Code (100-9999): $'
+PROMPT_NAME         DB 0Dh, 0Ah, 'Enter Product Name (max 19 chars): $'
+PROMPT_PRICE        DB 0Dh, 0Ah, 'Enter Unit Price (10-5000): $'
+PROMPT_INIT_STOCK   DB 0Dh, 0Ah, 'Enter Initial Stock (1-100): $'
+PROMPT_ADD_STOCK    DB 0Dh, 0Ah, 'Enter Quantity to Add (Restock): $'
+PROMPT_SALE_QTY     DB 0Dh, 0Ah, 'Enter Quantity to Purchase: $'
+
+
+; 8. TABLE HEADERS, STATUS & REPORT LABELS
+HDR_INVENTORY       DB 0Dh, 0Ah, 'CODE   NAME                 PRICE   STOCK  SOLD   STATUS'
+                    DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
+
+HDR_REPORT          DB 0Dh, 0Ah, '================= DAILY SALES REPORT ===================', 0Dh, 0Ah, '$'
+
+LBL_ITEM_FOUND      DB 0Dh, 0Ah, 'Product Found:', 0Dh, 0Ah, '$'
+LBL_CODE            DB '  Code  : $'
+LBL_NAME            DB 0Dh, 0Ah, '  Name  : $'
+LBL_PRICE           DB 0Dh, 0Ah, '  Price : $'
+LBL_STOCK           DB 0Dh, 0Ah, '  Stock : $'
+LBL_SOLD            DB 0Dh, 0Ah, '  Sold  : $'
+
+LBL_LOW_STOCK       DB ' [LOW STOCK]$'
+LBL_OUT_OF_STOCK    DB ' [OUT OF STOCK]$'
+LBL_STOCK_OK        DB ' [OK]$'
+
+LBL_SUBTOTAL        DB 0Dh, 0Ah, '  Subtotal       : $'
+LBL_DISCOUNT        DB 0Dh, 0Ah, '  Discount (-100): $'
+LBL_NO_DISCOUNT     DB 0Dh, 0Ah, '  Discount       : 0$'
+LBL_FINAL_TOTAL     DB 0Dh, 0Ah, '  Amount Due     : $'
+
+LBL_TOTAL_ITEMS     DB 0Dh, 0Ah, '  Registered Products : $'
+LBL_TOTAL_REVENUE   DB 0Dh, 0Ah, '  Grand Total Revenue : $'
+
+
+; 9. SUCCESS & VALIDATION / ERROR MESSAGES
+MSG_ADD_OK          DB 0Dh, 0Ah, '[OK] Product registered successfully.', 0Dh, 0Ah, '$'
+MSG_RESTOCK_OK      DB 0Dh, 0Ah, '[OK] Stock updated successfully.', 0Dh, 0Ah, '$'
+MSG_SALE_OK         DB 0Dh, 0Ah, '[OK] Sale completed and recorded.', 0Dh, 0Ah, '$'
+
+ERR_INVALID_CHOICE  DB 0Dh, 0Ah, '[ERR] Invalid menu option. Choose 0-6.', 0Dh, 0Ah, '$'
+ERR_INVALID_NUM     DB 0Dh, 0Ah, '[ERR] Invalid number. Enter digits only (0-65535).', 0Dh, 0Ah, '$'
+ERR_INV_FULL        DB 0Dh, 0Ah, '[ERR] Inventory full (max 10 products reached).', 0Dh, 0Ah, '$'
+ERR_INV_EMPTY       DB 0Dh, 0Ah, '[INFO] No products registered yet.', 0Dh, 0Ah, '$'
+ERR_CODE_RANGE      DB 0Dh, 0Ah, '[ERR] Product code must be between 100 and 9999.', 0Dh, 0Ah, '$'
+ERR_DUPLICATE_CODE  DB 0Dh, 0Ah, '[ERR] Product code already exists.', 0Dh, 0Ah, '$'
+ERR_EMPTY_NAME      DB 0Dh, 0Ah, '[ERR] Product name cannot be empty.', 0Dh, 0Ah, '$'
+ERR_PRICE_RANGE     DB 0Dh, 0Ah, '[ERR] Unit price must be between 10 and 5000.', 0Dh, 0Ah, '$'
+ERR_STOCK_RANGE     DB 0Dh, 0Ah, '[ERR] Initial stock must be between 1 and 100.', 0Dh, 0Ah, '$'
+ERR_QTY_ZERO        DB 0Dh, 0Ah, '[ERR] Quantity must be greater than 0.', 0Dh, 0Ah, '$'
+ERR_NOT_FOUND       DB 0Dh, 0Ah, '[ERR] Product code not found.', 0Dh, 0Ah, '$'
+ERR_STOCK_CAP       DB 0Dh, 0Ah, '[ERR] Restock exceeds 255 cap. Stock capped/rejected.', 0Dh, 0Ah, '$'
+ERR_NO_STOCK        DB 0Dh, 0Ah, '[ERR] Insufficient stock for requested quantity.', 0Dh, 0Ah, '$'
+ERR_OVERFLOW        DB 0Dh, 0Ah, '[ERR] Arithmetic overflow (value exceeds 65535).', 0Dh, 0Ah, '$'
+
+; 10. POINT-OF-SALE CHECKOUT STRINGS (TASKS 3.1 & 3.2)
+SALE_PROMPT_MORE    DB 0Dh, 0Ah, 'Add another item to this sale? (Y/N): $'
+SALE_MSG_ADDED      DB 0Dh, 0Ah, '[OK] Item added to receipt. Running Subtotal: $'
+SALE_PROMPT_CASH    DB 0Dh, 0Ah, 'Enter Cash Tendered: $'
+SALE_LBL_CASH       DB 0Dh, 0Ah, '  Cash           : $'
+SALE_LBL_CHANGE     DB 0Dh, 0Ah, '  Change         : $'
+SALE_ERR_CASH_SHORT DB 0Dh, 0Ah, '[ERR] Cash is less than amount due. Sale cancelled.', 0Dh, 0Ah, '$'
+
+; 11. DAILY SALES SUMMARY REPORT STRINGS (TASK 3.3)
+RPT_HDR_COLS        DB 0Dh, 0Ah, 'CODE   NAME                PRICE   SOLD   GROSS SALES'
+                    DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
+RPT_LBL_TOTAL_UNITS DB 0Dh, 0Ah, '  Total Units Sold    : $'
+RPT_OVERFLOW_TAG    DB '>65535$'
+RPT_NOTE_DISCOUNT   DB 0Dh, 0Ah, '  (Grand Total Revenue is net of any -100 discounts.)', 0Dh, 0Ah, '$'
+
+; 12. RESTOCK & UPDATE PRICE STRINGS (TASK 2.2)
+RES_LBL_ITEM        DB 0Dh, 0Ah, 'Item: $'
+RES_LBL_STOCK       DB ' | Current Stock: $'
+RES_LBL_PRICE       DB ' | Price: $'
+RES_PROMPT_CHOICE   DB 0Dh, 0Ah, '[1] Add Stock  [2] Update Price. Choice: $'
+RES_PROMPT_NEWPRICE DB 0Dh, 0Ah, 'Enter New Unit Price (10-5000): $'
+RES_MSG_STOCK_OK    DB 0Dh, 0Ah, '[OK] Stock updated. New Stock: $'
+RES_MSG_UNITS       DB ' units.', 0Dh, 0Ah, '$'
+RES_MSG_PRICE_OK    DB 0Dh, 0Ah, '[OK] Unit price updated.', 0Dh, 0Ah, '$'
+RES_ERR_CHOICE      DB 0Dh, 0Ah, '[ERR] Invalid choice. Choose 1 or 2.', 0Dh, 0Ah, '$'
+
+; 13. VIEW INVENTORY STRINGS (TASK 2.3)
+VIEW_HDR            DB 0Dh, 0Ah
+                    DB '============================================================', 0Dh, 0Ah
+                    DB '              CURRENT INVENTORY & STOCK STATUS', 0Dh, 0Ah
+                    DB '============================================================', 0Dh, 0Ah, '$'
+VIEW_COL_HDR        DB 'CODE   ITEM NAME           PRICE    STOCK    STATUS', 0Dh, 0Ah
+                    DB '------------------------------------------------------------', 0Dh, 0Ah, '$'
+VIEW_LOW_MSG        DB '[LOW STOCK]$'
+VIEW_OK_MSG         DB 'OK$'
+VIEW_NO_ITEMS       DB 0Dh, 0Ah, '[INFO] No products in inventory.', 0Dh, 0Ah, '$'
+VIEW_FOOTER         DB 0Dh, 0Ah
+                    DB '============================================================', 0Dh, 0Ah, '$'
 
 ; CODE SEGMENT
 .CODE
 
-; MAIN ENTRY POINT
-; Initializes DS (and ES) to @DATA, then runs the interactive menu loop.
+; MAIN
+; Purpose:   Initializes DS and ES to @DATA, displays the main menu loop, and
+;            dispatches options '1'..'6' (modules) or '0' (clean DOS exit).
+; Inputs:    None (DOS entry point; reads single menu key via INT 21h/AH=01h).
+; Outputs:   Exits cleanly to DOS via INT 21h / AX=4C00h.
+; Clobbered: AX, DX, DS, ES, FLAGS (top-level entry point).
+; Preserved: N/A (terminates process on exit).
 MAIN PROC
     MOV AX, @DATA
     MOV DS, AX
@@ -100,12 +360,14 @@ OPT_EXIT:
 MAIN ENDP
 
 
-; BASIC CONSOLE HELPERS (WORKING OUT OF THE BOX)
+; BASIC CONSOLE HELPERS
 
 ; PRINT_STR
-; Input:     DX = offset of '$'-terminated string in DS
-; Output:    Prints string to console
-; Preserves: AX, BX, CX, DX, SI, DI
+; Purpose:   Prints a '$'-terminated string from DS:DX via INT 21h / AH=09h.
+; Inputs:    DX = offset of '$'-terminated string in DS.
+; Outputs:   String written to console.
+; Clobbered: FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
 PRINT_STR PROC
     PUSH AX
     MOV AH, 09h
@@ -115,9 +377,11 @@ PRINT_STR PROC
 PRINT_STR ENDP
 
 ; PRINT_CRLF
-; Input:     None
-; Output:    Prints carriage return + line feed (0Dh, 0Ah)
-; Preserves: AX, BX, CX, DX, SI, DI
+; Purpose:   Prints carriage return + line feed (0Dh, 0Ah) to console.
+; Inputs:    None.
+; Outputs:   Newline written to console.
+; Clobbered: FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
 PRINT_CRLF PROC
     PUSH AX
     PUSH DX
@@ -130,9 +394,12 @@ PRINT_CRLF PROC
 PRINT_CRLF ENDP
 
 ; WAIT_KEY
-; Input:     None
-; Output:    Prompts "Press any key to continue..." and waits for 1 keypress
-; Preserves: AX, BX, CX, DX, SI, DI
+; Purpose:   Prompts "Press any key to continue...", waits for one un-echoed
+;            keypress (INT 21h / AH=08h), and prints a trailing newline.
+; Inputs:    None.
+; Outputs:   Prompt and newline written to console.
+; Clobbered: FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
 WAIT_KEY PROC
     PUSH AX
     PUSH DX
@@ -148,7 +415,7 @@ WAIT_KEY PROC
 WAIT_KEY ENDP
 
 
-; SHARED UTILITY SUBROUTINES (STUBS - TO BE IMPLEMENTED NEXT)
+; SHARED UTILITY SUBROUTINES
 ; Follow the exact input/output contracts in CALLING_CONVENTIONS.md.
 
 ; READ_NUM (Task 1.3: Multi-Digit Unsigned Input)
@@ -478,10 +745,14 @@ FI_DONE:
 FIND_ITEM ENDP
 
 
-; FEATURE MODULE STUBS (TEAM MODULES 1 - 6)
-; Each teammate implements their assigned procedure(s) and merges cleanly.
+; FEATURE MODULES (MENU OPTIONS 1 - 6)
 
-; [1] Add New Product
+; [1] MOD_ADD_ITEM
+; Purpose:   Menu dispatch wrapper delegating to ADD_PRODUCT.
+; Inputs:    None.
+; Outputs:   Same as ADD_PRODUCT.
+; Clobbered: TMP_CODE, TMP_PRICE, TMP_VAL, inventory arrays, FLAGS.
+; Preserved: AX, BX, CX, DX, SI, DI.
 MOD_ADD_ITEM PROC
     CALL ADD_PRODUCT
     RET
@@ -630,7 +901,12 @@ ADD_DONE:
     RET
 ADD_PRODUCT ENDP
 
-; [2] View Inventory & Low-Stock Alerts (stock <= LOW_STOCK_THRESHOLD)
+; [2] MOD_VIEW_INVENTORY
+; Purpose:   Menu dispatch wrapper delegating to VIEW_INVENTORY.
+; Inputs:    None.
+; Outputs:   Same as VIEW_INVENTORY.
+; Clobbered: FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
 MOD_VIEW_INVENTORY PROC
     CALL VIEW_INVENTORY
     RET
@@ -743,7 +1019,12 @@ VIEW_FINISH:
     RET
 VIEW_INVENTORY ENDP
 
-; [3] Search Product by Code (Uses READ_NUM + FIND_ITEM)
+; [3] MOD_SEARCH_ITEM
+; Purpose:   Menu dispatch wrapper delegating to SEARCH_ITEM.
+; Inputs:    None.
+; Outputs:   Same as SEARCH_ITEM.
+; Clobbered: FLAGS only.
+; Preserved: AX, BX, CX, DX, SI, DI.
 MOD_SEARCH_ITEM PROC
     CALL SEARCH_ITEM
     RET
@@ -859,13 +1140,27 @@ SRCH_DONE:
     RET
 SEARCH_ITEM ENDP
 
-; [4] Restock Product (Enforce 8-bit cap <= MAX_STOCK_CAP = 255)
+; [4] MOD_RESTOCK_ITEM
+; Purpose:   Menu dispatch wrapper delegating to RESTOCK_ITEM.
+; Inputs:    None.
+; Outputs:   Same as RESTOCK_ITEM.
+; Clobbered: TMP_INDEX, ITEM_STOCK, ITEM_PRICE, FLAGS.
+; Preserved: AX, BX, CX, DX, SI, DI.
 MOD_RESTOCK_ITEM PROC
     CALL RESTOCK_ITEM
     RET
 MOD_RESTOCK_ITEM ENDP
 
-; RESTOCK_ITEM: find by code, then [1] add stock (cap 255) or [2] update price.
+; RESTOCK_ITEM (Task 2.2: Feature 2 - Restock & Update Price)
+; Purpose:   Locates a product by code, displays current stock & price, and
+;            allows [1] adding stock (8-bit cap <= MAX_STOCK_CAP = 255) or
+;            [2] updating unit price (MIN_PRICE..MAX_PRICE = 10..5000).
+; Inputs:    Interactive code, action choice, and quantity/price.
+; Outputs:   Updates ITEM_STOCK[SI] or ITEM_PRICE[SI*2] and prints status.
+; Clobbered: TMP_INDEX, ITEM_STOCK, ITEM_PRICE, FLAGS.
+; Preserved: AX, BX, CX, DX, SI, DI.
+; Offsets:   ITEM_STOCK[SI] (i*1), ITEM_PRICE[BX] (BX=i*2),
+;            ITEM_NAMES + (SI * NAME_STRIDE) (i*20, '$'-terminated).
 RESTOCK_ITEM PROC
     PUSH AX
     PUSH BX
@@ -1012,7 +1307,12 @@ RES_DONE:
     RET
 RESTOCK_ITEM ENDP
 
-; [5] Process Sale / Checkout (Tasks 3.1 & 3.2)
+; [5] MOD_PROCESS_SALE
+; Purpose:   Menu dispatch wrapper delegating to POS_SALE.
+; Inputs:    None.
+; Outputs:   Same as POS_SALE.
+; Clobbered: SALE_* state, ITEM_STOCK, ITEM_SOLD, TOTAL_REVENUE, FLAGS.
+; Preserved: AX, BX, CX, DX, SI, DI.
 MOD_PROCESS_SALE PROC
     CALL POS_SALE
     RET

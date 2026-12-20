@@ -1,7 +1,7 @@
 PROJECT:  16-Bit Sales & Inventory Management System (Inventory8086)
 TARGET:   Intel 8086 / emu8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
 TEAM:     4-Person CS Student Team
-STATUS:   Release Ready — All 6 Menu Modules & Core Utilities Complete
+STATUS:   FROZEN (Milestone 3 / v1.0-rc1) — Single Self-Contained Inventory8086.asm Ready for Phase 5
 
 1. PROJECT OVERVIEW
 Inventory8086 is a console-based 16-bit x86 Assembly application built
@@ -11,14 +11,14 @@ with low-stock alerts, code search, restocking & price updates, multi-item
 POS checkout with flat discounts, and a daily sales revenue summary.
 
 2. CURRENT FILES
-- Inventory8086.asm      : Release master source file with .MODEL SMALL,
-                           .DATA include, main menu loop, console helpers,
-                           READ_NUM/PRINT_NUM/READ_STR/FIND_ITEM, and all
-                           6 feature modules (ADD_PRODUCT, VIEW_INVENTORY,
-                           SEARCH_ITEM, RESTOCK_ITEM, POS_SALE, DAILY_REPORT).
-- data_defs.inc          : Shared .DATA segment (constants, parallel
-                           arrays, DOS input buffers, scratch & POS cart
-                           variables, and all '$'-terminated UI strings).
+- Inventory8086.asm      : Single, self-contained emu8086 source file with
+                           all .DATA constants/arrays/strings merged in,
+                           main menu loop, console helpers, shared I/O
+                           (READ_NUM, PRINT_NUM, PRINT_NUM_COL, READ_STR,
+                           FIND_ITEM), and all 6 feature modules (ADD_PRODUCT,
+                           VIEW_INVENTORY, SEARCH_ITEM, RESTOCK_ITEM,
+                           POS_SALE, DAILY_REPORT). No external INCLUDEs.
+- data_defs.inc          : Reference copy of the merged .DATA segment.
 - CALLING_CONVENTIONS.md : Register contracts, array offset formulas,
                            LIFO PUSH/POP discipline, and unsigned jump
                            rules for the whole team.
@@ -54,11 +54,9 @@ Business Rules & Constants:
 - [DONE] [6] MOD_DAILY_REPORT / DAILY_REPORT (Task 3.3)
 
 5. HOW TO ASSEMBLE & RUN IN emu8086
-1. Keep Inventory8086.asm and data_defs.inc in the same folder:
-      c:\Coding Projects\sales-inventory-emu8086\
-2. Open emu8086 -> File -> Open -> select Inventory8086.asm.
-3. Click "emulate" (top toolbar).
-4. Click "run" in the emulator window to launch the menu console.
-5. Walkthrough: [1] Add Product -> [2] View Inventory -> [3] Search Item
+1. Open emu8086 -> File -> Open -> select Inventory8086.asm (self-contained).
+2. Click "emulate" (top toolbar).
+3. Click "run" in the emulator window to launch the menu console.
+4. Walkthrough: [1] Add Product -> [2] View Inventory -> [3] Search Item
    -> [4] Restock / Update Price -> [5] POS Sale (single & multi-item,
    discount, cash/change) -> [6] Daily Sales Summary Report -> [0] Exit.
