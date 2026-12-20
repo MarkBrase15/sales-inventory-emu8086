@@ -21,7 +21,7 @@
 ; ============================================================================
 .DATA
     INCLUDE 'data_defs.inc'
-
+    
     ; Temporary notice used only while feature modules are still stubs
 MSG_STUB_NOTICE     DB 0Dh, 0Ah, '[TODO] This module is not implemented yet.', 0Dh, 0Ah, '$'
 
@@ -34,6 +34,15 @@ TEST_AGAIN_PROMPT   DB 0Dh, 0Ah, 'Test another input? (y/n): $'
 TEST_SPACE          DB ' $'
     ; === END REMOVABLE TEST DATA (Task 1.3) ===
 
+; === Task 2.2 module data (RES_ prefix) ===
+RES_LBL_ITEM        DB 0Dh, 0Ah, 'Item: $'
+RES_LBL_STOCK       DB ' | Current Stock: $'
+RES_LBL_PRICE       DB ' | Price: $'
+RES_PROMPT_CHOICE   DB 0Dh, 0Ah, '[1] Add Stock  [2] Update Price. Choice: $'
+RES_PROMPT_NEWPRICE DB 0Dh, 0Ah, 'Enter New Unit Price (10-5000): $'
+RES_MSG_STOCK_OK    DB 0Dh, 0Ah, '[OK] Stock updated. New Stock: $'
+RES_MSG_UNITS       DB ' units.', 0Dh, 0Ah, '$'
+RES_MSG_PRICE_OK    DB 0Dh, 0Ah, '[OK] Unit price updated.', 0Dh, 0Ah, '$'
 
 ; ============================================================================
 ; CODE SEGMENT
@@ -354,11 +363,16 @@ PN_DONE:
 PRINT_NUM ENDP
 
 ; ----------------------------------------------------------------------------
-; READ_STR (TODO: Task 1.2)
+; READ_STR (Task 1.4: Bounded String Input)
 ; Input:     DI = destination 20-byte slot in ITEM_NAMES
 ;            CX = max characters (MAX_NAME_LEN = 19)
-; Output:    AX = actual characters copied (0..19); destination ends with '$'
+; Output:    AX = characters stored (0..19); slot is filled with '$' so the
+;            name is always '$'-terminated inside its 20-byte stride.
 ; Preserves: BX, CX, DX, SI, DI
+; Notes:     Uses INT 21h / AH=08h (no echo) so only ACCEPTED characters are
+;            echoed. Extra characters past the limit are ignored (no overflow),
+;            Backspace is supported, and '$' is rejected because it would end
+;            the string early for AH=09h.
 ; ----------------------------------------------------------------------------
 READ_STR PROC
     PUSH BX
@@ -366,8 +380,66 @@ READ_STR PROC
     PUSH DX
     PUSH SI
     PUSH DI
-    ; TODO: Read via INPUT_STR_BUF, copy into [DI], terminate with '$'
-    XOR AX, AX
+
+    MOV SI, CX                  ; SI = max allowed characters
+    CMP SI, MAX_NAME_LEN        ; Clamp so '$' always fits inside the 20-byte slot
+    JBE RS_LIMIT_OK
+    MOV SI, MAX_NAME_LEN
+RS_LIMIT_OK:
+
+    XOR BX, BX                  ; BX = fill index, then character count
+RS_FILL:
+    MOV BYTE PTR [BX+DI], ASCII_DOLLAR   ; Pre-fill the whole slot with '$'
+    INC BX
+    CMP BX, NAME_STRIDE
+    JB  RS_FILL
+
+    XOR BX, BX                  ; BX = number of characters typed so far
+
+RS_READ_LOOP:
+    MOV AH, 08h                 ; Read one char, no echo -> AL
+    INT 21h
+
+    CMP AL, ASCII_CR            ; Enter ends input
+    JE  RS_END
+
+    CMP AL, 08h                 ; Backspace?
+    JE  RS_BACKSPACE
+
+    CMP AL, ASCII_SPACE         ; Ignore control chars (< 20h)
+    JB  RS_READ_LOOP
+    CMP AL, 7Eh                 ; Ignore anything above '~'
+    JA  RS_READ_LOOP
+    CMP AL, ASCII_DOLLAR        ; '$' would terminate AH=09h printing early
+    JE  RS_READ_LOOP
+
+    CMP BX, SI                  ; Buffer full? ignore extra characters
+    JAE RS_READ_LOOP
+
+    MOV [BX+DI], AL             ; Store accepted character
+    INC BX
+    MOV DL, AL                  ; Echo it
+    MOV AH, DOS_WRITE_CHAR
+    INT 21h
+    JMP RS_READ_LOOP
+
+RS_BACKSPACE:
+    CMP BX, 0                   ; Nothing to erase
+    JE  RS_READ_LOOP
+    DEC BX
+    MOV BYTE PTR [BX+DI], ASCII_DOLLAR
+    MOV AH, DOS_WRITE_CHAR      ; Erase on screen: BS, space, BS
+    MOV DL, 08h
+    INT 21h
+    MOV DL, ASCII_SPACE
+    INT 21h
+    MOV DL, 08h
+    INT 21h
+    JMP RS_READ_LOOP
+
+RS_END:
+    MOV AX, BX                  ; Return character count
+
     POP DI
     POP SI
     POP DX
@@ -377,20 +449,42 @@ READ_STR PROC
 READ_STR ENDP
 
 ; ----------------------------------------------------------------------------
-; FIND_ITEM (TODO: Task 1.3)
+; FIND_ITEM (Task 1.4)
 ; Input:     AX = product code to search (100..9999)
 ; Output:    SI = matching index (0..9) and CF = 0 if found
 ;            SI = ITEM_NOT_FOUND (0FFFFh) and CF = 1 if not found
 ; Preserves: AX, BX, CX, DX, DI
+; Offset:    BX = i * 2 (ITEM_CODES is a DW array); SI = BX / 2 when found.
 ; ----------------------------------------------------------------------------
 FIND_ITEM PROC
     PUSH BX
     PUSH CX
-    ; TODO: Scan ITEM_CODES[0 .. ITEM_COUNT - 1] using BX = SI * 2
+
+    XOR CX, CX
+    MOV CL, ITEM_COUNT          ; CX = number of registered products
+    CMP CX, 0                   ; Never enter LOOP with CX = 0
+    JE  FI_NOT_FOUND
+
+    XOR BX, BX                  ; BX = byte offset (i * 2)
+FI_LOOP:
+    CMP AX, ITEM_CODES[BX]
+    JE  FI_FOUND
+    ADD BX, 2
+    LOOP FI_LOOP
+
+FI_NOT_FOUND:
     MOV SI, ITEM_NOT_FOUND
     STC
+    JMP FI_DONE
+
+FI_FOUND:
+    MOV SI, BX
+    SHR SI, 1                   ; SI = BX / 2 = logical index i
+    CLC
+
+FI_DONE:
     POP CX
-    POP BX
+    POP BX                      ; POP/RET do not change CF
     RET
 FIND_ITEM ENDP
 
@@ -400,16 +494,156 @@ FIND_ITEM ENDP
 ; Each teammate implements their assigned procedure(s) and merges cleanly.
 ; ============================================================================
 
-; [1] Add New Product (Validate code 100-9999, unique, name, price, stock)
+; [1] Add New Product
 MOD_ADD_ITEM PROC
-    PUSH AX
-    PUSH DX
-    LEA DX, MSG_STUB_NOTICE
-    CALL PRINT_STR
-    POP DX
-    POP AX
+    CALL ADD_PRODUCT
     RET
 MOD_ADD_ITEM ENDP
+
+; ----------------------------------------------------------------------------
+; ADD_PRODUCT (Task 2.1)
+; Checks, in order: ITEM_COUNT < MAX_ITEMS, code 100-9999, code unique,
+; name not empty (max 19 chars), price MIN_PRICE..MAX_PRICE, stock 1-100.
+; Nothing is written to the arrays until every check passes.
+; The new product goes into slot i = ITEM_COUNT.
+; Name slot: DI = OFFSET ITEM_NAMES + (i * NAME_STRIDE)
+; Word arrays: BX = i * 2 | Byte array: SI = i
+; ----------------------------------------------------------------------------
+ADD_PRODUCT PROC
+    PUSH AX
+    PUSH BX
+    PUSH CX
+    PUSH DX
+    PUSH SI
+    PUSH DI
+
+    MOV AL, ITEM_COUNT
+    CMP AL, MAX_ITEMS
+    JB  ADD_HAS_ROOM
+    LEA DX, ERR_INV_FULL
+    JMP ADD_PRINT_MSG
+
+ADD_HAS_ROOM:
+    ; ---- Code: numeric, range, unique ----
+    LEA DX, PROMPT_CODE
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC ADD_CODE_NUM_OK
+    JMP ADD_BAD_NUM
+ADD_CODE_NUM_OK:
+    CMP AX, MIN_CODE
+    JAE ADD_CODE_MIN_OK
+    JMP ADD_BAD_CODE
+ADD_CODE_MIN_OK:
+    CMP AX, MAX_CODE
+    JBE ADD_CODE_RANGE_OK
+    JMP ADD_BAD_CODE
+ADD_CODE_RANGE_OK:
+    MOV TMP_CODE, AX
+    CALL FIND_ITEM              ; CF = 1 means not found (code is unique)
+    JC  ADD_CODE_UNIQUE
+    JMP ADD_DUP_CODE
+ADD_CODE_UNIQUE:
+
+    ; ---- Name: DI = ITEM_NAMES + ITEM_COUNT * NAME_STRIDE ----
+    XOR AX, AX
+    MOV AL, ITEM_COUNT
+    MOV CX, NAME_STRIDE
+    MUL CX                      ; DX:AX = i * 20 (DX = 0)
+    LEA DI, ITEM_NAMES
+    ADD DI, AX
+
+    LEA DX, PROMPT_NAME
+    CALL PRINT_STR
+    MOV CX, MAX_NAME_LEN
+    CALL READ_STR               ; AX = characters typed
+    CMP AX, 0
+    JNE ADD_NAME_OK
+    JMP ADD_EMPTY_NAME
+ADD_NAME_OK:
+
+    ; ---- Price ----
+    LEA DX, PROMPT_PRICE
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC ADD_PRICE_NUM_OK
+    JMP ADD_BAD_NUM
+ADD_PRICE_NUM_OK:
+    CMP AX, MIN_PRICE
+    JAE ADD_PRICE_MIN_OK
+    JMP ADD_BAD_PRICE
+ADD_PRICE_MIN_OK:
+    CMP AX, MAX_PRICE
+    JBE ADD_PRICE_RANGE_OK
+    JMP ADD_BAD_PRICE
+ADD_PRICE_RANGE_OK:
+    MOV TMP_PRICE, AX
+
+    ; ---- Initial stock ----
+    LEA DX, PROMPT_INIT_STOCK
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC ADD_STOCK_NUM_OK
+    JMP ADD_BAD_NUM
+ADD_STOCK_NUM_OK:
+    CMP AX, MIN_INIT_STOCK
+    JAE ADD_STOCK_MIN_OK
+    JMP ADD_BAD_STOCK
+ADD_STOCK_MIN_OK:
+    CMP AX, MAX_INIT_STOCK
+    JBE ADD_STOCK_RANGE_OK
+    JMP ADD_BAD_STOCK
+ADD_STOCK_RANGE_OK:
+    MOV TMP_VAL, AX
+
+    ; ---- Commit ----
+    XOR BX, BX
+    MOV BL, ITEM_COUNT
+    MOV SI, BX                  ; SI = i
+    MOV AX, TMP_VAL
+    MOV ITEM_STOCK[SI], AL
+
+    SHL BX, 1                   ; BX = i * 2
+    MOV AX, TMP_CODE
+    MOV ITEM_CODES[BX], AX
+    MOV AX, TMP_PRICE
+    MOV ITEM_PRICE[BX], AX
+    MOV ITEM_SOLD[BX], 0
+    INC ITEM_COUNT
+
+    LEA DX, MSG_ADD_OK
+    JMP ADD_PRINT_MSG
+
+ADD_BAD_NUM:
+    LEA DX, ERR_INVALID_NUM
+    JMP ADD_PRINT_MSG
+ADD_BAD_CODE:
+    LEA DX, ERR_CODE_RANGE
+    JMP ADD_PRINT_MSG
+ADD_DUP_CODE:
+    LEA DX, ERR_DUPLICATE_CODE
+    JMP ADD_PRINT_MSG
+ADD_EMPTY_NAME:
+    LEA DX, ERR_EMPTY_NAME
+    JMP ADD_PRINT_MSG
+ADD_BAD_PRICE:
+    LEA DX, ERR_PRICE_RANGE
+    JMP ADD_PRINT_MSG
+ADD_BAD_STOCK:
+    LEA DX, ERR_STOCK_RANGE
+
+ADD_PRINT_MSG:
+    CALL PRINT_STR
+
+ADD_DONE:
+    POP DI
+    POP SI
+    POP DX
+    POP CX
+    POP BX
+    POP AX
+    RET
+ADD_PRODUCT ENDP
 
 ; [2] View Inventory & Low-Stock Alerts (stock <= LOW_STOCK_THRESHOLD)
 MOD_VIEW_INVENTORY PROC
@@ -435,14 +669,156 @@ MOD_SEARCH_ITEM ENDP
 
 ; [4] Restock Product (Enforce 8-bit cap <= MAX_STOCK_CAP = 255)
 MOD_RESTOCK_ITEM PROC
-    PUSH AX
-    PUSH DX
-    LEA DX, MSG_STUB_NOTICE
-    CALL PRINT_STR
-    POP DX
-    POP AX
+    CALL RESTOCK_ITEM
     RET
 MOD_RESTOCK_ITEM ENDP
+
+; RESTOCK_ITEM: find by code, then [1] add stock (cap 255) or [2] update price.
+RESTOCK_ITEM PROC
+    PUSH AX
+    PUSH BX
+    PUSH CX
+    PUSH DX
+    PUSH SI
+    PUSH DI
+
+    CMP ITEM_COUNT, 0
+    JNE RES_ASK_CODE
+    LEA DX, ERR_INV_EMPTY
+    JMP RES_PRINT_MSG
+
+RES_ASK_CODE:
+    LEA DX, PROMPT_CODE
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC RES_CODE_READ_OK
+    JMP RES_BAD_NUM
+RES_CODE_READ_OK:
+    CALL FIND_ITEM              ; SI = index, CF = 1 if not found
+    JNC RES_FOUND
+    JMP RES_NOT_FOUND
+RES_FOUND:
+    MOV TMP_INDEX, SI
+
+    ; ---- Show: Item: <name> | Current Stock: n | Price: p ----
+    LEA DX, RES_LBL_ITEM
+    CALL PRINT_STR
+    MOV AX, SI
+    MOV CX, NAME_STRIDE
+    MUL CX                      ; AX = i * 20
+    LEA DI, ITEM_NAMES
+    ADD DI, AX
+    MOV DX, DI
+    CALL PRINT_STR              ; Stops at '$' inside the slot
+
+    LEA DX, RES_LBL_STOCK
+    CALL PRINT_STR
+    XOR AX, AX
+    MOV AL, ITEM_STOCK[SI]
+    CALL PRINT_NUM
+
+    LEA DX, RES_LBL_PRICE
+    CALL PRINT_STR
+    MOV BX, SI
+    SHL BX, 1
+    MOV AX, ITEM_PRICE[BX]
+    CALL PRINT_NUM
+
+    ; ---- Choose action ----
+    LEA DX, RES_PROMPT_CHOICE
+    CALL PRINT_STR
+    MOV AH, DOS_READ_CHAR_ECHO
+    INT 21h                     ; AL = key
+
+    CMP AL, '1'
+    JNE RES_CHECK_PRICE
+    JMP RES_DO_STOCK
+RES_CHECK_PRICE:
+    CMP AL, '2'
+    JNE RES_BAD_CHOICE
+    JMP RES_DO_PRICE
+RES_BAD_CHOICE:
+    LEA DX, ERR_INVALID_CHOICE
+    JMP RES_PRINT_MSG
+
+    ; ---- Option 1: add stock ----
+RES_DO_STOCK:
+    LEA DX, PROMPT_ADD_STOCK
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC RES_QTY_READ_OK
+    JMP RES_BAD_NUM
+RES_QTY_READ_OK:
+    CMP AX, 0
+    JNE RES_QTY_NONZERO
+    JMP RES_QTY_ZERO
+RES_QTY_NONZERO:
+    MOV SI, TMP_INDEX
+    XOR BX, BX
+    MOV BL, ITEM_STOCK[SI]      ; BX = current stock
+    ADD BX, AX                  ; 16-bit sum
+    JC  RES_OVER_CAP
+    CMP BX, MAX_STOCK_CAP
+    JA  RES_OVER_CAP            ; New total > 255
+    MOV ITEM_STOCK[SI], BL
+
+    LEA DX, RES_MSG_STOCK_OK
+    CALL PRINT_STR
+    MOV AX, BX
+    CALL PRINT_NUM
+    LEA DX, RES_MSG_UNITS
+    JMP RES_PRINT_MSG
+
+RES_OVER_CAP:
+    LEA DX, ERR_STOCK_CAP
+    JMP RES_PRINT_MSG
+
+    ; ---- Option 2: update price ----
+RES_DO_PRICE:
+    LEA DX, RES_PROMPT_NEWPRICE
+    CALL PRINT_STR
+    CALL READ_NUM
+    JNC RES_PRICE_READ_OK
+    JMP RES_BAD_NUM
+RES_PRICE_READ_OK:
+    CMP AX, MIN_PRICE
+    JAE RES_PRICE_MIN_OK
+    JMP RES_BAD_PRICE
+RES_PRICE_MIN_OK:
+    CMP AX, MAX_PRICE
+    JBE RES_PRICE_RANGE_OK
+    JMP RES_BAD_PRICE
+RES_PRICE_RANGE_OK:
+    MOV BX, TMP_INDEX
+    SHL BX, 1
+    MOV ITEM_PRICE[BX], AX
+    LEA DX, RES_MSG_PRICE_OK
+    JMP RES_PRINT_MSG
+
+RES_BAD_PRICE:
+    LEA DX, ERR_PRICE_RANGE
+    JMP RES_PRINT_MSG
+RES_QTY_ZERO:
+    LEA DX, ERR_QTY_ZERO
+    JMP RES_PRINT_MSG
+RES_NOT_FOUND:
+    LEA DX, ERR_NOT_FOUND
+    JMP RES_PRINT_MSG
+RES_BAD_NUM:
+    LEA DX, ERR_INVALID_NUM
+
+RES_PRINT_MSG:
+    CALL PRINT_STR
+
+RES_DONE:
+    POP DI
+    POP SI
+    POP DX
+    POP CX
+    POP BX
+    POP AX
+    RET
+RESTOCK_ITEM ENDP
 
 ; [5] Process Sale / Checkout
 ; Flow: ask for a product code, find it, request a quantity, and check stock.
