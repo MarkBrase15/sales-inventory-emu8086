@@ -73,13 +73,14 @@ Prints a 16-bit unsigned integer (`0–65535`) in decimal to the console without
 - **Preserved:** `AX, BX, CX, DX, SI, DI`.
 
 ### `READ_STR`
-Reads a product name from the keyboard, copies it into a fixed 20-byte slot, and guarantees a `'$'` terminator so `AH=09h` never bleeds into the next record.
+Reads a bounded product name from the keyboard via `INT 21h / AH=08h` (no-echo, supports Backspace, rejects `'$'` and extended arrow/Fn scan codes), stores it into a fixed 20-byte slot pre-filled with `'$'` so `AH=09h` never bleeds into the next record.
 - **Inputs:**
   - `DI` = destination offset in `DS` (e.g., `OFFSET ITEM_NAMES + (i * 20)`).
-  - `CX` = maximum printable characters allowed (pass `MAX_NAME_LEN` = `19`).
+  - `CX` = maximum printable characters allowed (pass `MAX_NAME_LEN` = `19`; clamped to `MAX_NAME_LEN`).
 - **Outputs:**
-  - `[DI .. DI+AX-1]` = typed characters, `[DI + AX]` = `'$'`, remaining bytes up to `[DI + 19]` zeroed or `'$'`.
+  - `[DI .. DI+AX-1]` = typed printable ASCII characters (`20h..7Eh`, excluding `'$'`); `[DI+AX .. DI+19]` = `'$'`.
   - `AX` = actual number of characters typed (`0..19`). Caller rejects empty names with `CMP AX, 0` / `JE ERR_EMPTY`.
+- **Modified:** `AX`, `FLAGS`.
 - **Preserved:** `BX, CX, DX, SI, DI`.
 
 ### `FIND_ITEM`

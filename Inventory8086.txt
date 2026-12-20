@@ -1,33 +1,30 @@
-========================================================================
 PROJECT:  16-Bit Sales & Inventory Management System (Inventory8086)
 TARGET:   Intel 8086 / emu8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
 TEAM:     4-Person CS Student Team
-STATUS:   Task 1.1 Complete + Starter Master Shell Ready
-========================================================================
+STATUS:   Tasks 1.1-1.4, 2.1, 2.2, 3.1-3.3 Complete (2.3 & Search Pending)
 
 1. PROJECT OVERVIEW
--------------------
 Inventory8086 is a console-based 16-bit x86 Assembly application built
 for emu8086. It manages up to 10 products using parallel arrays in a
 shared .DATA segment, supporting product registration, inventory viewing
-with low-stock alerts, code search, restocking, checkout with flat
-discounts, and a daily sales revenue summary.
+with low-stock alerts, code search, restocking & price updates, POS
+checkout with flat discounts, and a daily sales revenue summary.
 
 2. CURRENT FILES
-----------------
-- Inventory8086.asm      : Beginning master source file with .MODEL SMALL,
-                           .DATA include, interactive main menu loop,
-                           basic console helpers, and module stubs.
+- Inventory8086.asm      : Master source file with .MODEL SMALL, .DATA
+                           include, interactive main menu loop, console
+                           helpers, READ_NUM/PRINT_NUM/READ_STR/FIND_ITEM,
+                           ADD_PRODUCT, RESTOCK_ITEM, MOD_PROCESS_SALE,
+                           DAILY_REPORT, and remaining stubs.
 - data_defs.inc          : Shared .DATA segment (constants, parallel
                            arrays, DOS input buffers, scratch variables,
                            and '$'-terminated prompt/error strings).
 - CALLING_CONVENTIONS.md : Register contracts, array offset formulas,
                            LIFO PUSH/POP discipline, and unsigned jump
                            rules for the whole team.
-- Inventory8086.txt      : This plain-text project starter summary.
+- Inventory8086.txt      : Plain-text project overview and status summary.
 
 3. CORE DATA MODEL (defined in data_defs.inc)
----------------------------------------------
 - ITEM_CODES    (DW 10 DUP(0))  : Product codes (valid 100..9999; 0=empty)
 - ITEM_NAMES    (DB 200 DUP(0)) : 10 names x 20 bytes (max 19 chars + '$')
 - ITEM_PRICE    (DW 10 DUP(0))  : Unit price, unsigned 16-bit (10..5000)
@@ -45,32 +42,31 @@ Business Rules & Constants:
 - DISCOUNT_THRESHOLD  = 1000
 - FLAT_DISCOUNT       = 100 (applied when sale subtotal >= 1000)
 
-4. SUGGESTED 4-PERSON MODULE OWNERSHIP
---------------------------------------
-- Member 1 (Core & I/O):
-    data_defs.inc, Inventory8086.asm main menu, READ_NUM, PRINT_NUM,
+4. MODULE IMPLEMENTATION STATUS
+- [DONE] Core & I/O:
+    data_defs.inc, MAIN menu loop & exit, READ_NUM, PRINT_NUM,
     READ_STR, FIND_ITEM
-- Member 2 (Catalog):
-    [1] MOD_ADD_ITEM, [2] MOD_VIEW_INVENTORY
-- Member 3 (Search & Restock):
-    [3] MOD_SEARCH_ITEM, [4] MOD_RESTOCK_ITEM
-- Member 4 (Sales & Reporting):
-    [5] MOD_PROCESS_SALE, [6] MOD_DAILY_REPORT
+- [DONE] [1] MOD_ADD_ITEM / ADD_PRODUCT (Task 2.1)
+- [TODO] [2] MOD_VIEW_INVENTORY / VIEW_INVENTORY (Task 2.3)
+- [TODO] [3] MOD_SEARCH_ITEM
+- [DONE] [4] MOD_RESTOCK_ITEM / RESTOCK_ITEM (Task 2.2)
+- [DONE] [5] MOD_PROCESS_SALE (Tasks 3.1 & 3.2)
+- [DONE] [6] MOD_DAILY_REPORT / DAILY_REPORT (Task 3.3)
 
 5. HOW TO ASSEMBLE & RUN IN emu8086
------------------------------------
 1. Keep Inventory8086.asm and data_defs.inc in the same folder:
       c:\Coding Projects\sales-inventory-emu8086\
 2. Open emu8086 -> File -> Open -> select Inventory8086.asm.
 3. Click "emulate" (top toolbar).
 4. Click "run" in the emulator window to launch the menu console.
-5. Test keys 1-6 (currently display [TODO] stub notice), an invalid key
-   (displays [ERR] Invalid menu option), and key 0 (clean DOS exit).
+5. Test [1] Add Product -> [4] Restock/Update Price -> [5] Process Sale
+   -> [6] Daily Sales Summary Report, [T] for the removable Task 1.3 I/O
+   test driver, and [0] for clean DOS exit.
 
 6. NEXT DEVELOPMENT STEPS
--------------------------
-- Task 1.2: Implement READ_NUM, PRINT_NUM, and READ_STR.
-- Task 1.3: Implement FIND_ITEM (linear search over ITEM_CODES).
-- Task 2.x: Implement MOD_ADD_ITEM through MOD_DAILY_REPORT and merge
-            into Inventory8086.asm following CALLING_CONVENTIONS.md.
-========================================================================
+- Task 2.3: Implement VIEW_INVENTORY ([2] View Inventory & Low-Stock).
+- Implement [3] MOD_SEARCH_ITEM using READ_NUM and FIND_ITEM.
+- Task 2.4: Peer code review of offsets and register preservation across
+            Features 1, 2, and 4.
+- Final release: Remove the four REMOVABLE TEST blocks (Task 1.3 driver)
+                 and run end-to-end testing in emu8086.
