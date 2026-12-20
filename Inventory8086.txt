@@ -1,62 +1,46 @@
 PROJECT:  16-Bit Sales & Inventory Management System (Inventory8086)
 TARGET:   Intel 8086 / emu8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
-TEAM:     4-Person CS Student Team
-STATUS:   FROZEN (Milestone 3 / v1.0-rc1) — Single Self-Contained Inventory8086.asm Ready for Phase 5
+STATUS:   FROZEN (v1.0-rc1) - Standalone Inventory8086.asm
 
-1. PROJECT OVERVIEW
-Inventory8086 is a console-based 16-bit x86 Assembly application built
-for emu8086. It manages up to 10 products using parallel arrays in a
-shared .DATA segment, supporting product registration, inventory viewing
-with low-stock alerts, code search, restocking & price updates, multi-item
-POS checkout with flat discounts, and a daily sales revenue summary.
+1. OVERVIEW
+Console-based 16-bit 8086 Assembly sales and inventory system for emu8086.
+Stores up to 10 products in parallel arrays and supports adding products,
+viewing inventory with low-stock alerts, searching by code, restocking and
+price updates, multi-item POS checkout with a -100 discount at >= 1000,
+and a daily sales summary report.
 
-2. CURRENT FILES
-- Inventory8086.asm      : Single, self-contained emu8086 source file with
-                           all .DATA constants/arrays/strings merged in,
-                           main menu loop, console helpers, shared I/O
-                           (READ_NUM, PRINT_NUM, PRINT_NUM_COL, READ_STR,
-                           FIND_ITEM), and all 6 feature modules (ADD_PRODUCT,
-                           VIEW_INVENTORY, SEARCH_ITEM, RESTOCK_ITEM,
-                           POS_SALE, DAILY_REPORT). No external INCLUDEs.
-- data_defs.inc          : Reference copy of the merged .DATA segment.
-- CALLING_CONVENTIONS.md : Register contracts, array offset formulas,
-                           LIFO PUSH/POP discipline, and unsigned jump
-                           rules for the whole team.
-- Inventory8086.txt      : Plain-text project overview and release checklist.
+2. FILES
+- Inventory8086.asm      : Single self-contained emu8086 source file (all
+                           constants, arrays, strings, helpers, and all 6
+                           menu modules merged; no external INCLUDEs).
+- data_defs.inc          : Reference copy of the .DATA segment.
+- CALLING_CONVENTIONS.md : Register roles, array offset math, LIFO stack
+                           rules, and unsigned jump conventions.
+- README.md              : Project overview and run guide.
+- Inventory8086.txt      : Plain-text project summary.
 
-3. CORE DATA MODEL (defined in data_defs.inc)
-- ITEM_CODES    (DW 10 DUP(0))  : Product codes (valid 100..9999; 0=empty)
+3. DATA MODEL
+- ITEM_CODES    (DW 10 DUP(0))  : Product codes (100..9999; 0 = empty)
 - ITEM_NAMES    (DB 200 DUP(0)) : 10 names x 20 bytes (max 19 chars + '$')
 - ITEM_PRICE    (DW 10 DUP(0))  : Unit price, unsigned 16-bit (10..5000)
 - ITEM_STOCK    (DB 10 DUP(0))  : Stock count, unsigned 8-bit (init 1..100,
-                                  restock capped at 255)
+                                  restock cap 255, low stock <= 5)
 - ITEM_SOLD     (DW 10 DUP(0))  : Units sold per item, unsigned 16-bit
 - TOTAL_REVENUE (DW 0)          : Grand total daily revenue (0..65535)
 - ITEM_COUNT    (DB 0)          : Registered product count (0..10)
 
-Business Rules & Constants:
-- MAX_ITEMS           = 10
-- NAME_STRIDE         = 20  (MAX_NAME_LEN = 19 + '$')
-- LOW_STOCK_THRESHOLD = 5   (alert when stock <= 5)
-- MAX_STOCK_CAP       = 255 (8-bit unsigned limit)
-- DISCOUNT_THRESHOLD  = 1000
-- FLAT_DISCOUNT       = 100 (applied when sale subtotal >= 1000)
+4. IMPLEMENTED MODULES
+- Core I/O : READ_NUM, PRINT_NUM, PRINT_NUM_COL, READ_STR, FIND_ITEM
+- [1] ADD_PRODUCT    : Add new product (code, name, price, initial stock)
+- [2] VIEW_INVENTORY : Aligned inventory table + [LOW STOCK] (<= 5)
+- [3] SEARCH_ITEM    : Search product by code and show details
+- [4] RESTOCK_ITEM   : Add stock (cap 255) or update unit price (10..5000)
+- [5] POS_SALE       : Multi-item checkout, -100 discount (>= 1000), change
+- [6] DAILY_REPORT   : Units sold, gross sales per item, and total revenue
+- [0] Exit           : Clean DOS exit (INT 21h / AH=4Ch)
 
-4. MODULE IMPLEMENTATION STATUS
-- [DONE] Core & I/O:
-    data_defs.inc, MAIN menu loop & exit, READ_NUM, PRINT_NUM,
-    READ_STR, FIND_ITEM
-- [DONE] [1] MOD_ADD_ITEM / ADD_PRODUCT (Task 2.1)
-- [DONE] [2] MOD_VIEW_INVENTORY / VIEW_INVENTORY (Task 2.3)
-- [DONE] [3] MOD_SEARCH_ITEM / SEARCH_ITEM (P0)
-- [DONE] [4] MOD_RESTOCK_ITEM / RESTOCK_ITEM (Task 2.2)
-- [DONE] [5] MOD_PROCESS_SALE / POS_SALE (Tasks 3.1 & 3.2)
-- [DONE] [6] MOD_DAILY_REPORT / DAILY_REPORT (Task 3.3)
-
-5. HOW TO ASSEMBLE & RUN IN emu8086
-1. Open emu8086 -> File -> Open -> select Inventory8086.asm (self-contained).
-2. Click "emulate" (top toolbar).
-3. Click "run" in the emulator window to launch the menu console.
-4. Walkthrough: [1] Add Product -> [2] View Inventory -> [3] Search Item
-   -> [4] Restock / Update Price -> [5] POS Sale (single & multi-item,
-   discount, cash/change) -> [6] Daily Sales Summary Report -> [0] Exit.
+5. HOW TO RUN IN emu8086
+1. Open emu8086 -> File -> Open -> Inventory8086.asm (standalone).
+2. Click "emulate" then "run".
+3. Test [1] Add -> [2] View -> [3] Search -> [4] Restock/Price ->
+   [5] POS Sale -> [6] Daily Report -> [0] Exit.

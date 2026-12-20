@@ -1,7 +1,6 @@
 ; FILE:        data_defs.inc
 ; PROJECT:     16-Bit Sales & Inventory Management System (Inventory8086.asm)
 ; TARGET:      Intel 8086 / emu8086 (.MODEL SMALL, .STACK 100h, .DATA, .CODE)
-; TASK:        1.1 - Shared Data Segment Layout & Constants
 ; HOW TO INCLUDE IN Inventory8086.asm:
 ;
 ;     .MODEL SMALL
@@ -50,7 +49,7 @@ MAX_STOCK_CAP       EQU 255     ; Hard 8-bit unsigned ceiling on restock
 DISCOUNT_THRESHOLD  EQU 1000    ; Subtotal >= 1000 qualifies for flat discount
 FLAT_DISCOUNT       EQU 100     ; Flat discount subtracted from qualifying sale
 
-; Numeric I/O constants (Task 1.3: READ_NUM / PRINT_NUM)
+; Numeric I/O constants
 DEC_BASE            EQU 10      ; Base-10 radix for decimal MUL / DIV
 ASCII_ZERO          EQU 30h     ; ASCII '0' (lower bound for decimal digits)
 ASCII_NINE          EQU 39h     ; ASCII '9' (upper bound for decimal digits)
@@ -138,7 +137,7 @@ SALE_CASH           DW 0        ; Cash tendered by the customer
 SALE_CART_QTY       DW 10 DUP(0); Per-product queued qty for multi-item receipt
 SALE_ITEM_COUNT     DB 0        ; Number of line items added to current receipt
 
-; State reserved for DAILY_REPORT (Task 3.3)
+; State reserved for DAILY_REPORT
 RPT_TOTAL_UNITS     DW 0        ; Sum of ITEM_SOLD across all registered products
 RPT_UNITS_OVF       DB 0        ; 1 if RPT_TOTAL_UNITS exceeded 65535
 RPT_LIMIT           DW 0        ; Loop bound (ITEM_COUNT zero-extended to 16 bits)
@@ -225,7 +224,7 @@ ERR_STOCK_CAP       DB 0Dh, 0Ah, '[ERR] Restock exceeds 255 cap. Stock capped/re
 ERR_NO_STOCK        DB 0Dh, 0Ah, '[ERR] Insufficient stock for requested quantity.', 0Dh, 0Ah, '$'
 ERR_OVERFLOW        DB 0Dh, 0Ah, '[ERR] Arithmetic overflow (value exceeds 65535).', 0Dh, 0Ah, '$'
 
-; 10. POINT-OF-SALE CHECKOUT STRINGS (TASKS 3.1 & 3.2)
+; 10. POINT-OF-SALE CHECKOUT STRINGS
 SALE_PROMPT_MORE    DB 0Dh, 0Ah, 'Add another item to this sale? (Y/N): $'
 SALE_MSG_ADDED      DB 0Dh, 0Ah, '[OK] Item added to receipt. Running Subtotal: $'
 SALE_PROMPT_CASH    DB 0Dh, 0Ah, 'Enter Cash Tendered: $'
@@ -233,14 +232,14 @@ SALE_LBL_CASH       DB 0Dh, 0Ah, '  Cash           : $'
 SALE_LBL_CHANGE     DB 0Dh, 0Ah, '  Change         : $'
 SALE_ERR_CASH_SHORT DB 0Dh, 0Ah, '[ERR] Cash is less than amount due. Sale cancelled.', 0Dh, 0Ah, '$'
 
-; 11. DAILY SALES SUMMARY REPORT STRINGS (TASK 3.3)
+; 11. DAILY SALES SUMMARY REPORT STRINGS
 RPT_HDR_COLS        DB 0Dh, 0Ah, 'CODE   NAME                PRICE   SOLD   GROSS SALES'
                     DB 0Dh, 0Ah, '--------------------------------------------------------', 0Dh, 0Ah, '$'
 RPT_LBL_TOTAL_UNITS DB 0Dh, 0Ah, '  Total Units Sold    : $'
 RPT_OVERFLOW_TAG    DB '>65535$'
 RPT_NOTE_DISCOUNT   DB 0Dh, 0Ah, '  (Grand Total Revenue is net of any -100 discounts.)', 0Dh, 0Ah, '$'
 
-; 12. RESTOCK & UPDATE PRICE STRINGS (TASK 2.2)
+; 12. RESTOCK & UPDATE PRICE STRINGS
 RES_LBL_ITEM        DB 0Dh, 0Ah, 'Item: $'
 RES_LBL_STOCK       DB ' | Current Stock: $'
 RES_LBL_PRICE       DB ' | Price: $'
@@ -251,7 +250,7 @@ RES_MSG_UNITS       DB ' units.', 0Dh, 0Ah, '$'
 RES_MSG_PRICE_OK    DB 0Dh, 0Ah, '[OK] Unit price updated.', 0Dh, 0Ah, '$'
 RES_ERR_CHOICE      DB 0Dh, 0Ah, '[ERR] Invalid choice. Choose 1 or 2.', 0Dh, 0Ah, '$'
 
-; 13. VIEW INVENTORY STRINGS (TASK 2.3)
+; 13. VIEW INVENTORY STRINGS
 VIEW_HDR            DB 0Dh, 0Ah
                     DB '============================================================', 0Dh, 0Ah
                     DB '              CURRENT INVENTORY & STOCK STATUS', 0Dh, 0Ah
