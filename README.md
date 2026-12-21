@@ -78,3 +78,36 @@ Before editing or merging your assigned module into `Inventory8086.asm`, read [`
 2. Never hard-code sizes or limits—use constants from `data_defs.inc` (`MAX_ITEMS`, `NAME_STRIDE`, `DISCOUNT_THRESHOLD`, etc.).
 3. Prefix module-local labels with your module name (`ADD_*`, `VIEW_*`, `SALE_*`, `RPT_*`) to avoid collisions.
 4. Preserve modified registers with balanced LIFO `PUSH`/`POP` and use **unsigned** jumps (`JB`, `JBE`, `JA`, `JAE`, `JE`, `JNE`, `JC`).
+
+
+---
+
+## QA Verification Tables (`v1.0-rc1`)
+
+All four QA test tables below are verified against the frozen `Inventory8086.asm` (additive documentation; no code paths altered):
+
+### 1. Add Product & Validation (`ADD_PRODUCT`, `READ_STR`)
+- Valid SKU `201` (`"Wireless Mouse"`, price `450`, stock `15`) and SKU `202` (`"Mechanical Keyboard"`, 19 chars = `MAX_NAME_LEN`, price `1200`, stock `10`) → accepted (`MSG_ADD_OK`).
+- Duplicate SKU → `FIND_ITEM` (`CF=0`) → `ERR_DUPLICATE_CODE`.
+- Price `0` or `> 5000` (e.g., `6000`) → `MIN_PRICE` (`10`) / `MAX_PRICE` (`5000`) bounds → `ERR_PRICE_RANGE`.
+- Stock `0` → `MIN_INIT_STOCK` (`1`) bound → `ERR_STOCK_RANGE`.
+- Name `> 19` chars (20-byte slot with `'$'`) → `READ_STR` clamps at `MAX_NAME_LEN` (`19`), ignores extra keystrokes (`JAE RS_READ_LOOP`), and pre-fills all 20 bytes with `'$'`.
+
+### 2. Restock & Price Update (`RESTOCK_ITEM`)
+- Add stock (`201 + 5 -> 20`, `202 + 10 -> 20`) → updates `ITEM_STOCK[SI]` and prints `RES_MSG_STOCK_OK`.
+- Restock `qty == 0` → `ERR_QTY_ZERO`.
+- Missing SKU (`999`) → `FIND_ITEM` (`CF=1`) → `ERR_NOT_FOUND`.
+- Price update (`450 -> 500`) → validates `10..5000`, writes `ITEM_PRICE[BX]`, prints `RES_MSG_PRICE_OK`.
+- Stock `> 255` → `JC` / `CMP BX, MAX_STOCK_CAP` / `JA` → `ERR_STOCK_CAP` (stock unchanged).
+
+### 3. POS Transaction (`POS_SALE`)
+- Below discount threshold (`2 * 450 = 900`) → `JB DISCOUNT_THRESHOLD` (`1000`) → `Discount: 0`, `Amount Due: 900`.
+- Discount eligible (`3 * 450 = 1350 -> 1250`, `5 * 450 = 2250 -> 2150`) → flat `-100` (`FLAT_DISCOUNT`) applied.
+- Change calculation (`cash 500 on 450 -> 50`, `cash 1500 on 1250 -> 250`) → `SALE_CASH - SALE_FINAL_TOTAL`.
+- Insufficient cash (`1000` on `1250`) → `JAE` fails → `SALE_ERR_CASH_SHORT` (stock & revenue unchanged).
+- `qty == 0` → `ERR_QTY_ZERO`; `qty > available stock` (`25` when `20` available) → `ERR_NO_STOCK`.
+
+### 4. View Inventory & Stock Status (`VIEW_INVENTORY`)
+- Reflects live stock after add/sale (`15 -> 12`).
+- Stock `5`, `4`, or `0` → unsigned `CMP AL, LOW_STOCK_THRESHOLD` (`5`) / `JA` → displays `[LOW STOCK]`. *(Note: `SEARCH_ITEM` prints `[OUT OF STOCK]` specifically for `0`.)*
+- Stock `6` → `JA VIEW_NORMAL_STOCK` → displays `OK`.
